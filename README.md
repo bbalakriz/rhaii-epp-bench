@@ -35,11 +35,11 @@ shape for whatever model/GPU you picked.
 
     export CLUSTER_NAME=rhaii-l40s \
            GPU_PROFILE=g6e-xlarge \
-           MODEL_PROFILE=qwen3-32b-fp8
+           MODEL_PROFILE=qwen38-27b-fp8
 
 (`g6e-xlarge` = 1x L40S 48GB per node; see `config/gpu/` and `config/model/`
 for available profiles. The validated pairing is qwen25-7b + g6-xlarge —
-qwen3-32b-fp8 is the intended L40S example but has not been run on this stack
+qwen38-27b-fp8 is the intended L40S example but has not been run on this stack
 yet.)
 
 Optional preview — every step prints exactly what it would run, nothing
@@ -57,6 +57,8 @@ Then, in order:
     ./steps/50-bench.sh all           # ~20 min    plain + llmd sweeps (or run each separately)
     python3 scripts/compare.py benchmarks/<run-id>
     ./steps/60-scale.sh 0             # park the GPU nodes — GPU billing stops
+    ./steps/60-scale.sh 0 cpu-control-nodes   # optional: park the CPU pool too (RHAI/Istio
+                                              #   pods go Pending, self-heal on wake)
 
 Results land in `benchmarks/<YYYYMMDD-HHMM>/` as
 `<backend>-<model>-<gpu>.{json,csv}` + `summary.md`. The ~16MB JSONs stay
@@ -67,10 +69,14 @@ Variants:
     GPU_SPOT=false ./steps/10-cluster.sh          # on-demand GPUs — stable numbers, higher cost
     BENCH_MAX_DURATION=180 ./steps/50-bench.sh all   # longer per rate → tighter confidence intervals
     ./steps/60-scale.sh 0 && ./steps/60-scale.sh 3   # park overnight, wake for a demo
+    ./steps/60-scale.sh 0 cpu-control-nodes          # wake: ./steps/60-scale.sh 2 cpu-control-nodes
 
 Tear the whole thing down when done:
 
     eksctl delete cluster --name "$CLUSTER_NAME" --region "$CLUSTER_REGION"
+
+While the cluster exists, the EKS control plane (~$0.10/hr list) always bills;
+both nodegroups parked is the cheapest idle state.
 
 ## Config
 

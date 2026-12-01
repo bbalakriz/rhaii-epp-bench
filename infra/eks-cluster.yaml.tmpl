@@ -11,11 +11,11 @@ metadata:
 
 managedNodeGroups:
   # CPU pool for RHAI operator, Istio/Sail, cert-manager, KServe & llm-d EPP
-  - name: cpu-control-nodes
+  - name: ${CPU_NODEGROUP_NAME}
     instanceType: m6i.xlarge
-    desiredCapacity: 2
-    minSize: 2
-    maxSize: 3
+    desiredCapacity: ${CPU_NODES_DESIRED}
+    minSize: ${CPU_NODES_MIN}
+    maxSize: ${CPU_NODES_MAX}
     volumeSize: 80
     amiFamily: AmazonLinux2023
 

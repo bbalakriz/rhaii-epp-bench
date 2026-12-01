@@ -8,6 +8,12 @@ CLUSTER_NAME="${CLUSTER_NAME:-rhaii-eks}"
 CLUSTER_REGION="${CLUSTER_REGION:-us-east-1}"   # us-west-2 also viable for GPU capacity
 K8S_VERSION="${K8S_VERSION:-1.33}"              # RHAII 3.5 requires Kubernetes 1.33+
 
+# CPU control pool (RHAI operator, Istio/Sail, cert-manager, KServe & llm-d EPP)
+CPU_NODEGROUP_NAME="${CPU_NODEGROUP_NAME:-cpu-control-nodes}"
+CPU_NODES_DESIRED="${CPU_NODES_DESIRED:-2}"
+CPU_NODES_MIN="${CPU_NODES_MIN:-2}"
+CPU_NODES_MAX="${CPU_NODES_MAX:-3}"
+
 # --- RHAI on XKS release pins ------------------------------------------------
 # Sibling builds of ONE 3.5.4 errata: chart, operator, KServe modules and the
 # llm-d endpoint picker move together — bump all of them (or none) per errata.

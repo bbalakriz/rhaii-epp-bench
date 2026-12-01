@@ -52,7 +52,8 @@ load_config() {
   export VLLM_ARGS_BLOCK
   require_env CLUSTER_NAME CLUSTER_REGION NS_WORKLOAD MODEL_NAME MODEL_ID \
               GPU_INSTANCE_TYPE GPU_NODES POD_MEM_REQUEST POD_MEM_LIMIT \
-              RHAII_CHART_REF RHAII_OPERATOR_IMAGE PULL_SECRET_PATH
+              RHAII_CHART_REF RHAII_OPERATOR_IMAGE PULL_SECRET_PATH \
+              CPU_NODEGROUP_NAME
 }
 
 # Join model-policy args (model profile) + serving args (gpu profile) into an
