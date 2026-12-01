@@ -1,0 +1,30 @@
+# Rendered via envsubst from env.sh + config/gpu/$GPU_PROFILE.env + config/model/$MODEL_PROFILE.env
+apiVersion: serving.kserve.io/v1alpha2
+kind: LLMInferenceService
+metadata:
+  name: ${MODEL_ID}
+  namespace: ${NS_WORKLOAD}
+spec:
+  replicas: ${MODEL_REPLICAS}    # 1 pod per GPU node (TP=1)
+  model:
+    uri: hf://${MODEL_NAME}
+    name: ${MODEL_NAME}
+  router:
+    gateway: {}                  # Attaches to the xKS-managed Istio Inference Gateway
+    route: {}                    # Auto-creates HTTPRoute -> InferencePool
+    scheduler: {}                # Auto-deploys llm-d EPP (prefix + queue + KV-cache aware)
+  template:
+    containers:
+      - name: main
+        args:
+${VLLM_ARGS_BLOCK}
+          # --max-num-partial-prefills=4
+          # --max-long-partial-prefills=1
+        resources:
+          limits:
+            nvidia.com/gpu: "${GPU_PER_POD}"
+            memory: ${POD_MEM_LIMIT}
+          requests:
+            nvidia.com/gpu: "${GPU_PER_POD}"
+            cpu: "${POD_CPU_REQUEST}"
+            memory: ${POD_MEM_REQUEST}

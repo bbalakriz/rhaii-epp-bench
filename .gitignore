@@ -1,2 +1,12 @@
 # macOS
 .DS_Store
+
+# rendered artifacts (regenerate with the steps; templates are the source of truth)
+rendered/
+
+# benchmark JSONs are ~16MB per run: run1 stays tracked for history; newer runs
+# keep CSVs + summary.md in git and the JSONs local
+benchmarks/**/*.json
+
+# never commit pull secrets
+*pull-secret*

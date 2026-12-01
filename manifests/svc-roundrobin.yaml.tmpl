@@ -1,0 +1,15 @@
+# Plain ClusterIP service bypassing the llm-d router — the "before" benchmark target.
+# Rendered via envsubst; the selector follows the llmisvc-generated pod label
+# (app.kubernetes.io/name == llmisvc metadata.name == MODEL_ID).
+apiVersion: v1
+kind: Service
+metadata:
+  name: ${MODEL_ID}-plain-roundrobin
+  namespace: ${NS_WORKLOAD}
+spec:
+  selector:
+    app.kubernetes.io/name: ${MODEL_ID}
+    kserve.io/component: workload
+  ports:
+    - port: ${VLLM_PORT}
+      targetPort: ${VLLM_PORT}

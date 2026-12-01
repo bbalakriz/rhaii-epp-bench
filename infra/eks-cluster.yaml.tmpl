@@ -1,0 +1,32 @@
+# Rendered via envsubst (lib.sh render) from env.sh + config/gpu/$GPU_PROFILE.env
+apiVersion: eksctl.io/v1alpha5
+kind: ClusterConfig
+
+metadata:
+  name: ${CLUSTER_NAME}
+  region: ${CLUSTER_REGION}
+  version: "${K8S_VERSION}"
+  tags:
+    Purpose: llm-inference-benchmark
+
+managedNodeGroups:
+  # CPU pool for RHAI operator, Istio/Sail, cert-manager, KServe & llm-d EPP
+  - name: cpu-control-nodes
+    instanceType: m6i.xlarge
+    desiredCapacity: 2
+    minSize: 2
+    maxSize: 3
+    volumeSize: 80
+    amiFamily: AmazonLinux2023
+
+  # GPU pool (mirrors the 3-node SG GKE compute topology)
+  - name: ${GPU_NODEGROUP_NAME}
+    spot: ${GPU_SPOT}
+    instanceType: ${GPU_INSTANCE_TYPE}
+    desiredCapacity: ${GPU_NODES}
+    minSize: ${GPU_NODES_MIN}      # allows scaling to 0 when idle
+    maxSize: ${GPU_NODES_MAX}
+    volumeSize: ${GPU_VOLUME_SIZE}
+    amiFamily: AmazonLinux2023
+    labels:
+      nvidia.com/gpu.present: "true"
