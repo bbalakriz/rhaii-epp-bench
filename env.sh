@@ -1,4 +1,4 @@
-# env.sh — single source of configuration for the hsbc llm-inference benchmark stack.
+# env.sh — single source of configuration for the llm-inference benchmark stack.
 # Sourced by every step (via lib.sh load_config). Everything is overridable:
 #   CLUSTER_NAME=bench-1 GPU_PROFILE=g6e-xlarge ./steps/30-workload.sh
 # Nothing in this file executes.
