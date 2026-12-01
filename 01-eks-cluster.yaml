@@ -1,0 +1,29 @@
+apiVersion: eksctl.io/v1alpha5
+kind: ClusterConfig
+
+metadata:
+  name: rhaii-eks
+  region: us-east-1      # Or us-east-1 / us-west-2 for broader GPU capacity
+  version: "1.33"             # RHAII 3.5 requires Kubernetes 1.33+
+
+managedNodeGroups:
+  # CPU pool for RHAI operator, Istio/Sail, cert-manager, KServe & llm-d EPP
+  - name: cpu-control-nodes
+    instanceType: m6i.xlarge
+    desiredCapacity: 2
+    minSize: 2
+    maxSize: 3
+    volumeSize: 80
+    amiFamily: AmazonLinux2023
+
+  # 3-node non-NVLink GPU pool (mirrors 3-node SG GKE compute topology)
+  - name: gpu-nodes
+    spot: true
+    instanceType: g6.xlarge   # Change to g6e.xlarge (L40S 48GB) for 20B-27B models
+    desiredCapacity: 3
+    minSize: 0                # Allows scaling to 0 when idle
+    maxSize: 3
+    volumeSize: 120
+    amiFamily: AmazonLinux2023
+    labels:
+      nvidia.com/gpu.present: "true"

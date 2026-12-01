@@ -1,0 +1,37 @@
+apiVersion: serving.kserve.io/v1alpha2
+kind: LLMInferenceService
+metadata:
+  name: qwen
+  namespace: llm-inference
+spec:
+  replicas: 3                 # 1 pod per GPU node (TP=1)
+  model:
+    # Use Qwen/Qwen2.5-7B-Instruct on g6.xlarge (24GB L4)
+    # Or swap to a 20B-27B FP8 model on g6e.xlarge (48GB L40S)
+    uri: hf://Qwen/Qwen2.5-7B-Instruct
+    name: Qwen/Qwen2.5-7B-Instruct
+  router:
+    gateway: {}               # Attaches to the xKS-managed Istio Inference Gateway
+    route: {}                 # Auto-creates HTTPRoute -> InferencePool
+    scheduler: {}             # Auto-deploys llm-d EPP (prefix + queue + KV-cache aware)
+  template:
+    containers:
+      - name: main
+        args:
+          - "--enable-prefix-caching"
+          - "--block-size=64"
+          - "--enable-chunked-prefill"
+          - "--max-num-batched-tokens=8192"
+          # - "--max-num-partial-prefills=4"
+          # - "--max-long-partial-prefills=1"
+          - "--long-prefill-token-threshold=2048"
+          - "--gpu-memory-utilization=0.90"
+          - "--kv-cache-dtype=fp8"
+        resources:
+          limits:
+            nvidia.com/gpu: "1"
+            memory: 14Gi      # Raise to 24Gi if using g6e.xlarge (32GB RAM)
+          requests:
+            nvidia.com/gpu: "1"
+            cpu: "2"
+            memory: 10Gi

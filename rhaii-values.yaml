@@ -1,0 +1,437 @@
+# Enable/disable all resource creation
+enabled: true
+
+# Install CRDs or not using the chart
+installCRDs: true
+
+# Common labels applied to all resources
+labels: {}
+
+# Behavior on helm uninstall
+uninstall:
+  # Delete dependency namespaces (e.g. istio-system) created by pre-install hooks.
+  # Disabled by default: these namespaces may contain user workloads.
+  cleanupNamespaces: false
+
+# RHAI Operator configuration
+rhaiOperator:
+  # Operator namespace
+  namespace: redhat-ods-operator
+  applicationsNamespace: redhat-ods-applications
+  # Manager container image
+  image: "registry.redhat.io/rhoai/odh-rhel9-operator@sha256:188b42013d5d7702fa42930a9e504d6c981820cb44d1683555e752951abd3078" # image is updated during Helm chart build by konflux
+  # Image pull policy
+  imagePullPolicy: Always
+  # Number of operator replicas
+  replicas: 1
+  # Resources for the main manager container
+  resources:
+    limits:
+      cpu: 500m
+      memory: 1Gi
+    requests:
+      cpu: 300m
+      memory: 256Mi
+  # Resources for the copy-manifests init container
+  initResources:
+    limits:
+      cpu: 100m
+      memory: 512Mi
+    requests:
+      cpu: 10m
+      memory: 64Mi
+  # Related images env vars (RELATED_IMAGE_*)
+  relatedImages:
+    - name: RELATED_IMAGE_ODH_KSERVE_AGENT_IMAGE
+      value: "registry.redhat.io/rhoai/odh-kserve-agent-rhel9@sha256:409578bdef0591a79252bdebf10b29c5a240253a1bc88875f85699ebb7c2ce74"
+    - name: RELATED_IMAGE_ODH_KSERVE_CONTROLLER_IMAGE
+      value: "registry.redhat.io/rhoai/odh-kserve-controller-rhel9@sha256:5526ba714bb26ff3bb8b80796b461ef1de023f7b68d0c6264e4a72f52a976da0"
+    - name: RELATED_IMAGE_ODH_KSERVE_LLMISVC_CONTROLLER_IMAGE
+      value: "registry.redhat.io/rhoai/odh-kserve-llmisvc-controller-rhel9@sha256:052bd3789e76c66c59940bd1ae072ad22efef258c32d44c80dab236706a6f38e"
+    - name: RELATED_IMAGE_ODH_KSERVE_ROUTER_IMAGE
+      value: "registry.redhat.io/rhoai/odh-kserve-router-rhel9@sha256:5038fb84eb6e69ea8b46094c4cd043d0cd997781d2094b883e5ac184b3f82f08"
+    - name: RELATED_IMAGE_ODH_KSERVE_STORAGE_INITIALIZER_IMAGE
+      value: "registry.redhat.io/rhoai/odh-kserve-storage-initializer-rhel9@sha256:f4808b18360e5b29bf4069771c8df242e960e7add320e328386b513e40b4cf85"
+    - name: RELATED_IMAGE_ODH_LATENCY_PREDICTOR_PREDICTION_IMAGE
+      value: "registry.redhat.io/rhoai/odh-latency-predictor-prediction-rhel9@sha256:99c7d45a363bdf51781791b3f4e9a7fe88c3b6c661e63860eebeba68cb555e7b"
+    - name: RELATED_IMAGE_ODH_LATENCY_PREDICTOR_TRAINING_IMAGE
+      value: "registry.redhat.io/rhoai/odh-latency-predictor-training-rhel9@sha256:e16006614ada9141bebd215defa152158cece79045e556172622904284e9b194"
+    - name: RELATED_IMAGE_RHAII_VLLM_CUDA_IMAGE
+      value: "registry.redhat.io/rhaii/vllm-cuda-rhel9@sha256:4c2ac1728091ff8f6fbd83f01c014041f27fc9b30219d18f9c73abc3db9ddaa1"
+    - name: RELATED_IMAGE_RHAII_VLLM_CUDA_FAST_1_IMAGE
+      value: "registry.redhat.io/rhaii/vllm-cuda-rhel9@sha256:4c2ac1728091ff8f6fbd83f01c014041f27fc9b30219d18f9c73abc3db9ddaa1"
+    - name: RELATED_IMAGE_RHAII_VLLM_CUDA_FAST_2_IMAGE
+      value: "registry.redhat.io/rhaii/vllm-cuda-rhel9@sha256:4c2ac1728091ff8f6fbd83f01c014041f27fc9b30219d18f9c73abc3db9ddaa1"
+    - name: RELATED_IMAGE_RHAII_VLLM_ROCM_IMAGE
+      value: "registry.redhat.io/rhaii/vllm-rocm-rhel9@sha256:da0f2be2111b6e573f926c9b739616a3672cf2c0449080f5bcb2f6f7afbabe7a"
+    - name: RELATED_IMAGE_RHAII_VLLM_ROCM_FAST_1_IMAGE
+      value: "registry.redhat.io/rhaii/vllm-rocm-rhel9@sha256:da0f2be2111b6e573f926c9b739616a3672cf2c0449080f5bcb2f6f7afbabe7a"
+    - name: RELATED_IMAGE_RHAII_VLLM_ROCM_FAST_2_IMAGE
+      value: "registry.redhat.io/rhaii/vllm-rocm-rhel9@sha256:da0f2be2111b6e573f926c9b739616a3672cf2c0449080f5bcb2f6f7afbabe7a"
+    - name: RELATED_IMAGE_RHAII_VLLM_SPYRE_IMAGE
+      value: "registry.redhat.io/rhaii/vllm-spyre-rhel9@sha256:ef3c442313e57627bf8674ca0801d348fcdc86c676318fe9d370d0249bfae0fa"
+    - name: RELATED_IMAGE_RHAII_VLLM_SPYRE_FAST_1_IMAGE
+      value: "registry.redhat.io/rhaii/vllm-spyre-rhel9@sha256:ef3c442313e57627bf8674ca0801d348fcdc86c676318fe9d370d0249bfae0fa"
+    - name: RELATED_IMAGE_RHAII_VLLM_SPYRE_FAST_2_IMAGE
+      value: "registry.redhat.io/rhaii/vllm-spyre-rhel9@sha256:ef3c442313e57627bf8674ca0801d348fcdc86c676318fe9d370d0249bfae0fa"
+    - name: RELATED_IMAGE_RHAII_VLLM_CPU_IMAGE
+      value: "registry.redhat.io/rhaii/vllm-cpu-rhel9@sha256:cdfad10bf27a59831e3c235e4c5d8c31c2595485702c2cf8079fec7d599af7df"
+    - name: RELATED_IMAGE_RHAII_VLLM_CPU_FAST_1_IMAGE
+      value: "registry.redhat.io/rhaii/vllm-cpu-rhel9@sha256:cdfad10bf27a59831e3c235e4c5d8c31c2595485702c2cf8079fec7d599af7df"
+    - name: RELATED_IMAGE_RHAII_VLLM_CPU_FAST_2_IMAGE
+      value: "registry.redhat.io/rhaii/vllm-cpu-rhel9@sha256:cdfad10bf27a59831e3c235e4c5d8c31c2595485702c2cf8079fec7d599af7df"
+    - name: RELATED_IMAGE_ODH_VLLM_CPU_FAST_1_IMAGE
+      value: "registry.redhat.io/rhoai/odh-vllm-cpu-rhel9@sha256:0a4895857d3f152299f5c16c80d6bd403c264b17c26ac081f0ffe5d62471afe4"
+    - name: RELATED_IMAGE_ODH_VLLM_CPU_FAST_2_IMAGE
+      value: "registry.redhat.io/rhoai/odh-vllm-cpu-rhel9@sha256:0a4895857d3f152299f5c16c80d6bd403c264b17c26ac081f0ffe5d62471afe4"
+    - name: RELATED_IMAGE_RHAII_VLLM_GAUDI_IMAGE
+      value: "registry.redhat.io/rhaii/vllm-gaudi-rhel9@sha256:bd3cfbe792c9479825233f572491370e62e069bf4418ba61b7e74c21b70f218f"
+    - name: RELATED_IMAGE_RHAII_VLLM_GAUDI_FAST_1_IMAGE
+      value: "registry.redhat.io/rhaii/vllm-gaudi-rhel9@sha256:bd3cfbe792c9479825233f572491370e62e069bf4418ba61b7e74c21b70f218f"
+    - name: RELATED_IMAGE_RHAII_VLLM_GAUDI_FAST_2_IMAGE
+      value: "registry.redhat.io/rhaii/vllm-gaudi-rhel9@sha256:bd3cfbe792c9479825233f572491370e62e069bf4418ba61b7e74c21b70f218f"
+    - name: RELATED_IMAGE_ODH_LLM_D_ROUTER_ENDPOINT_PICKER_IMAGE
+      value: "registry.redhat.io/rhoai/odh-llm-d-router-endpoint-picker-rhel9@sha256:3ec26553110020573933611948e13740ddc50220fac5530cca56c41254ee2057"
+    - name: RELATED_IMAGE_ODH_LLM_D_ROUTER_DISAGG_SIDECAR_IMAGE
+      value: "registry.redhat.io/rhoai/odh-llm-d-router-disagg-sidecar-rhel9@sha256:f82a760dad18ca87107529b530059763f0cac7fb0d8ec9048f1e7fb88ca7c3d4"
+    - name: RELATED_IMAGE_ODH_KUBE_RBAC_PROXY_IMAGE
+      value: "registry.redhat.io/rhoai/odh-kube-rbac-proxy-rhel9@sha256:79ea6a1e1e688f8b3b5f1244ace549423d3c99b6feca836cb4ac0bf91a337632"
+    - name: RELATED_IMAGE_ODH_KSERVE_LOCALMODEL_CONTROLLER_IMAGE
+      value: "registry.redhat.io/rhoai/odh-kserve-localmodel-controller-rhel9@sha256:7b33a52b4210ea33cefad224efca541c785586772375af00573feb76cf85ddbf"
+    - name: RELATED_IMAGE_ODH_KSERVE_LOCALMODELNODE_AGENT_IMAGE
+      value: "registry.redhat.io/rhoai/odh-kserve-localmodelnode-agent-rhel9@sha256:fe3f9cc63199a83c53ef503072a5ddcb031f7935530f3307eee2590a9ffeb44a"
+    - name: RELATED_IMAGE_ODH_MAAS_API_IMAGE
+      value: "registry.redhat.io/rhoai/odh-maas-api-rhel9@sha256:4418ed411a951c61ad2d1e4173199bc3ae582a299a0b91dceba2258d72cef346"
+    - name: RELATED_IMAGE_ODH_MAAS_CONTROLLER_IMAGE
+      value: "registry.redhat.io/rhoai/odh-maas-controller-rhel9@sha256:4291f0cbc23c4b0dde41ef72bfcb4fff4a15fd5416ea05bd3d80b0587f218971"
+    - name: RELATED_IMAGE_ODH_AI_GATEWAY_PAYLOAD_PROCESSING_IMAGE
+      value: "registry.redhat.io/rhoai/odh-ai-gateway-payload-processing-rhel9@sha256:7be2888186ccc2dc86cbc93bdb43fd30e355312ca20500d26ddd2a3cef946f29"
+    - name: RELATED_IMAGE_ODH_KSERVE_MODULE_OPERATOR_IMAGE
+      value: "registry.redhat.io/rhoai/odh-kserve-module-operator-rhel9@sha256:ceacf378ac1f943448944e38e3e62b9efcc83fd57c8cc9fb8263ef5d176d033e"
+    - name: RELATED_IMAGE_ODH_GUARDRAILS_DETECTOR_HUGGINGFACE_RUNTIME_IMAGE
+      value: "registry.redhat.io/rhoai/odh-guardrails-detector-huggingface-runtime-rhel9@sha256:996e2742807293396abbddb5281c16263e29b1d29da78d07ec245aef92472a26"
+    - name: RELATED_IMAGE_ODH_KSERVE_AUTOGLUON_SERVER_IMAGE
+      value: "registry.redhat.io/rhoai/odh-kserve-autogluon-server-rhel9@sha256:ef87988479d5196ca8bdcc216e68ae723d219d6c3ffb448d301b6bd1f7771e78"
+    - name: RELATED_IMAGE_ODH_MLSERVER_IMAGE
+      value: "registry.redhat.io/rhoai/odh-mlserver-rhel9@sha256:7ddf9382e300dd56fc7e979a33d953e01cf62560efb02ec9ce5158ce69cc88e8"
+    - name: RELATED_IMAGE_ODH_MLSERVER_CUDA_IMAGE
+      value: "registry.redhat.io/rhoai/odh-mlserver-cuda-rhel9@sha256:a255bac24338d9d4c1a1271f88ce5ed3933b5e7543784113c8a6c58bf28ff62c"
+    - name: RELATED_IMAGE_ODH_MODEL_CONTROLLER_IMAGE
+      value: "registry.redhat.io/rhoai/odh-model-controller-rhel9@sha256:d5ce4aba926c2d9fd5449b55973eb4b2b39b735c88f669eb53f88832728e0667"
+    - name: RELATED_IMAGE_ODH_MODEL_SERVING_API_IMAGE
+      value: "registry.redhat.io/rhoai/odh-model-serving-api-rhel9@sha256:6905c15f7d105881aedd60039501df9a361d6474891e159cab1798aa18c7cf23"
+    - name: RELATED_IMAGE_ODH_OPENVINO_MODEL_SERVER_IMAGE
+      value: "registry.redhat.io/rhoai/odh-openvino-model-server-rhel9@sha256:eb0c912e4a0199b406033576b8a279d8b3e94a9dcd02788626cddbf662192ad9"
+    - name: RELATED_IMAGE_ODH_VLLM_CPU_IMAGE
+      value: "registry.redhat.io/rhoai/odh-vllm-cpu-rhel9@sha256:0a4895857d3f152299f5c16c80d6bd403c264b17c26ac081f0ffe5d62471afe4"
+    - name: RELATED_IMAGE_ODH_WORKLOAD_VARIANT_AUTOSCALER_CONTROLLER_IMAGE
+      value: "registry.redhat.io/rhoai/odh-workload-variant-autoscaler-controller-rhel9@sha256:7ed0714a5dc94b3e694870db6b41a97ee53e6d12dbbbb7922ff2a31d41fea310"
+    - name: RELATED_IMAGE_POSTGRESQL_16_IMAGE
+      value: "registry.redhat.io/rhel9/postgresql-16@sha256:cf20f6229c5c1cc4cd65be6636b5b06620ba9adb844dfbe080fa7a50605ecd52"
+    - name: RELATED_IMAGE_UBI_MINIMAL_IMAGE
+      value: "registry.redhat.io/ubi9/ubi-minimal@sha256:f26ef64172ea61f5ac5ba4be8c5c738bf8760b22b3e5148ce7b40f7308ab32db"
+    - name: RELATED_IMAGE_ODH_AI_GATEWAY_OPERATOR_IMAGE
+      value: "registry.redhat.io/rhoai/odh-ai-gateway-operator-rhel9@sha256:8a74ed15c05748cec28e437ea2a2031a033a18f8f3e2f5da8ac61314d956cfcd"
+    - name: RELATED_IMAGE_ODH_LLM_D_ASYNC_IMAGE
+      value: "registry.redhat.io/rhoai/odh-llm-d-async-rhel9@sha256:8b01bce3c315ba7d61f10cb4bd88207b5952691749b40baf6ee8641bc530a35a"
+    - name: RELATED_IMAGE_ODH_LLM_D_BATCH_GATEWAY_APISERVER_IMAGE
+      value: "registry.redhat.io/rhoai/odh-llm-d-batch-gateway-apiserver-rhel9@sha256:021a06c11bf671b84c6cca5e4087e8f035c08ea5173db16c3b6d8e8d2b4401cd"
+    - name: RELATED_IMAGE_ODH_LLM_D_BATCH_GATEWAY_GC_IMAGE
+      value: "registry.redhat.io/rhoai/odh-llm-d-batch-gateway-gc-rhel9@sha256:e4105d0183da014c8b7c0deac62286ee645889cf03fb4cd96aa35b3c7078d067"
+    - name: RELATED_IMAGE_ODH_LLM_D_BATCH_GATEWAY_OPERATOR_IMAGE
+      value: "registry.redhat.io/rhoai/odh-llm-d-batch-gateway-operator-rhel9@sha256:8b820e36e5177909521d8a74dc69d42e44f9bb53eebd1067976586269df5c494"
+    - name: RELATED_IMAGE_ODH_LLM_D_BATCH_GATEWAY_PROCESSOR_IMAGE
+      value: "registry.redhat.io/rhoai/odh-llm-d-batch-gateway-processor-rhel9@sha256:4c9aec427b6e80a162ccbc90408feb50daa2a4d55408200178a55d5d27144e36"
+    - name: RELATED_IMAGE_ODH_PYTHON_312_IMAGE
+      value: "registry.redhat.io/ubi9/python-312@sha256:5b184c2acfe9e2eb9df1a243da8e4a82fedd96e5e7f6648ec5512656177fa326"
+    - name: RELATED_IMAGE_ODH_UBI_MICRO_IMAGE
+      value: "registry.redhat.io/ubi9/ubi-micro@sha256:b1e86b97028b8fcfb6d85f997c39e6b6b67496163ef8d80d243220a4918e8bef"
+
+    - name: RELATED_IMAGE_RHAII_VLLM_CUDA_IMAGE_UPSTREAM_VERSION
+      value: "0.24.0+rhaiv.16"
+    - name: RELATED_IMAGE_RHAII_VLLM_CUDA_FAST_1_IMAGE_UPSTREAM_VERSION
+      value: "0.24.0+rhaiv.16"
+    - name: RELATED_IMAGE_RHAII_VLLM_CUDA_FAST_2_IMAGE_UPSTREAM_VERSION
+      value: "0.24.0+rhaiv.16"
+    - name: RELATED_IMAGE_RHAII_VLLM_ROCM_IMAGE_UPSTREAM_VERSION
+      value: "0.24.0+rhaiv.16"
+    - name: RELATED_IMAGE_RHAII_VLLM_ROCM_FAST_1_IMAGE_UPSTREAM_VERSION
+      value: "0.24.0+rhaiv.16"
+    - name: RELATED_IMAGE_RHAII_VLLM_ROCM_FAST_2_IMAGE_UPSTREAM_VERSION
+      value: "0.24.0+rhaiv.16"
+    - name: RELATED_IMAGE_RHAII_VLLM_SPYRE_IMAGE_UPSTREAM_VERSION
+      value: "0.24.0+rhaiv.16"
+    - name: RELATED_IMAGE_RHAII_VLLM_SPYRE_FAST_1_IMAGE_UPSTREAM_VERSION
+      value: "0.24.0+rhaiv.16"
+    - name: RELATED_IMAGE_RHAII_VLLM_SPYRE_FAST_2_IMAGE_UPSTREAM_VERSION
+      value: "0.24.0+rhaiv.16"
+    - name: RELATED_IMAGE_RHAII_VLLM_CPU_IMAGE_UPSTREAM_VERSION
+      value: "0.24.0+rhaiv.16"
+    - name: RELATED_IMAGE_RHAII_VLLM_CPU_FAST_1_IMAGE_UPSTREAM_VERSION
+      value: "0.24.0+rhaiv.16"
+    - name: RELATED_IMAGE_RHAII_VLLM_CPU_FAST_2_IMAGE_UPSTREAM_VERSION
+      value: "0.24.0+rhaiv.16"
+    - name: RELATED_IMAGE_RHAII_VLLM_GAUDI_IMAGE_UPSTREAM_VERSION
+      value: "0.24.0+rhaiv.16"
+    - name: RELATED_IMAGE_RHAII_VLLM_GAUDI_FAST_1_IMAGE_UPSTREAM_VERSION
+      value: "0.24.0+rhaiv.16"
+    - name: RELATED_IMAGE_RHAII_VLLM_GAUDI_FAST_2_IMAGE_UPSTREAM_VERSION
+      value: "0.24.0+rhaiv.16"
+  extraEnvVars:
+    - name: RELATED_IMAGE_RHAII_VLLM_CUDA_IMAGE_UPSTREAM_VERSION
+      value: "0.24.0+rhaiv.16"
+    - name: RELATED_IMAGE_RHAII_VLLM_CUDA_FAST_1_IMAGE_UPSTREAM_VERSION
+      value: "0.24.0+rhaiv.16"
+    - name: RELATED_IMAGE_RHAII_VLLM_CUDA_FAST_2_IMAGE_UPSTREAM_VERSION
+      value: "0.24.0+rhaiv.16"
+    - name: RELATED_IMAGE_RHAII_VLLM_ROCM_IMAGE_UPSTREAM_VERSION
+      value: "0.24.0+rhaiv.16"
+    - name: RELATED_IMAGE_RHAII_VLLM_ROCM_FAST_1_IMAGE_UPSTREAM_VERSION
+      value: "0.24.0+rhaiv.16"
+    - name: RELATED_IMAGE_RHAII_VLLM_ROCM_FAST_2_IMAGE_UPSTREAM_VERSION
+      value: "0.24.0+rhaiv.16"
+    - name: RELATED_IMAGE_RHAII_VLLM_SPYRE_IMAGE_UPSTREAM_VERSION
+      value: "0.24.0+rhaiv.16"
+    - name: RELATED_IMAGE_RHAII_VLLM_SPYRE_FAST_1_IMAGE_UPSTREAM_VERSION
+      value: "0.24.0+rhaiv.16"
+    - name: RELATED_IMAGE_RHAII_VLLM_SPYRE_FAST_2_IMAGE_UPSTREAM_VERSION
+      value: "0.24.0+rhaiv.16"
+    - name: RELATED_IMAGE_RHAII_VLLM_CPU_IMAGE_UPSTREAM_VERSION
+      value: "0.24.0+rhaiv.16"
+    - name: RELATED_IMAGE_RHAII_VLLM_CPU_FAST_1_IMAGE_UPSTREAM_VERSION
+      value: "0.24.0+rhaiv.16"
+    - name: RELATED_IMAGE_RHAII_VLLM_CPU_FAST_2_IMAGE_UPSTREAM_VERSION
+      value: "0.24.0+rhaiv.16"
+    - name: RELATED_IMAGE_ODH_VLLM_CPU_IMAGE_UPSTREAM_VERSION
+      value: "0.24.0+cpu"
+    - name: RELATED_IMAGE_ODH_VLLM_CPU_FAST_1_IMAGE_UPSTREAM_VERSION
+      value: "0.24.0+cpu"
+    - name: RELATED_IMAGE_ODH_VLLM_CPU_FAST_2_IMAGE_UPSTREAM_VERSION
+      value: "0.24.0+cpu"
+    - name: RELATED_IMAGE_RHAII_VLLM_GAUDI_IMAGE_UPSTREAM_VERSION
+      value: "0.24.0+rhaiv.16"
+    - name: RELATED_IMAGE_RHAII_VLLM_GAUDI_FAST_1_IMAGE_UPSTREAM_VERSION
+      value: "0.24.0+rhaiv.16"
+    - name: RELATED_IMAGE_RHAII_VLLM_GAUDI_FAST_2_IMAGE_UPSTREAM_VERSION
+      value: "0.24.0+rhaiv.16"
+  # Example:
+  # relatedImages:
+  #   - name: RELATED_IMAGE_ODH_KSERVE_CONTROLLER_IMAGE
+  #     value: quay.io/opendatahub/kserve-controller:latest
+
+hooks:
+  cliImage: "registry.redhat.io/openshift4/ose-cli-rhel9@sha256:8abedc55d3cc20984c344a9110b421e5e2fce2de1bf24d0d2c0a2590517924a8"
+  # Default resources for all hook job containers
+  resources:
+    limits:
+      cpu: 200m
+      memory: 512Mi
+    requests:
+      cpu: 50m
+      memory: 64Mi
+  postInstallCrs:
+    enabled: true
+
+# Cluster wise config for gateway for tls, shared config for all components section below
+gateway:
+  # External hostname e.g. "*.mycompany.com", if empty, only cluster-internal DNS (svc.cluster.local) to use
+  hostname: ""
+  tls:
+    # When false, gateways are HTTP only
+    enabled: true
+    # Default is set to use rhai managed internal CA, handled by operator
+    # to bring your own ClusterIssuer/Issuer (e.g. Let's Encrypt), ensure it is Ready in the cluster before config it below
+    issuerRef:
+      name: rhai-ca-issuer
+      kind: ClusterIssuer
+    # Extra dnsNames added to the certificate (multi-domain / wildcard).
+    additionalSANs: []
+
+# Components configuration
+components:
+  kserve:
+    # Create Kserve CR via post-install hook
+    enabled: true
+    spec: {}
+    # Gateway configuration for KServe inference
+    gateway:
+      # Create Gateway and ConfigMaps via post-install hook
+      create: true
+      # Which namespaces can attach HTTPRoutes to the Gateway (Selector or Same).
+      # Required — chart will fail if not set.
+      # When using Selector, the specified labels must be applied to each target namespace.
+      # Example:
+      #   allowedRoutes:
+      #     namespaces:
+      #       from: Selector
+      #       selector:
+      #         matchLabels:
+      #           your-label: "true"
+      allowedRoutes:
+        namespaces: {}
+
+  aigateway:
+    # Enable operator-managed AIGateway module (includes Models as a Service)
+    enabled: false
+    # AIGateway component CR spec — sets modelsAsAService.managementState: Managed on the AIGateway CR
+    spec:
+      modelsAsAService:
+        managementState: Managed
+    # Models as a Service (MaaS) configuration
+    modelsAsAService:
+      # MaaS gateway configuration
+      gateway:
+        # Create MaaS Gateway, certs, and CA bundles via post-install hook
+        create: true
+        # Namespace for the MaaS Gateway (defaults to the applications namespace)
+        namespace: ""
+        # Name for the MaaS Gateway resource
+        name: maas-default-gateway
+        # GatewayClass to use for the MaaS Gateway
+        gatewayClassName: istio
+        # Which namespaces can attach HTTPRoutes to the MaaS Gateway (Selector or Same).
+        # Required — chart will fail if not set.
+        # When using Selector, the specified labels must be applied to each target namespace.
+        # Example:
+        #   allowedRoutes:
+        #     namespaces:
+        #       from: Selector
+        #       selector:
+        #         matchLabels:
+        #           maas-gateway-access: "true"
+        allowedRoutes:
+          namespaces: {}
+
+# Azure cloud configuration
+azure:
+  enabled: false
+  cloudManager:
+    # Cloud Manager operator namespace
+    namespace: rhai-cloudmanager-system
+    # Cloud Manager container image
+    image: "registry.redhat.io/rhoai/odh-rhel9-operator@sha256:188b42013d5d7702fa42930a9e504d6c981820cb44d1683555e752951abd3078"
+    # Image pull policy
+    imagePullPolicy: Always
+    # Number of cloud manager replicas
+    replicas: 1
+    # Resources for the cloud manager container
+    resources:
+      limits:
+        cpu: 500m
+        memory: 1Gi
+      requests:
+        cpu: 100m
+        memory: 256Mi
+  kubernetesEngine:
+    # Create AzureKubernetesEngine CR via post-install hook
+    enabled: true
+    spec:
+      dependencies:
+        certManager:
+          managementPolicy: Managed
+          configuration: {}
+        gatewayAPI:
+          managementPolicy: Managed
+          configuration: {}
+        lws:
+          managementPolicy: Unmanaged   # Required only when need run WideEP, set to Managed then
+          configuration:
+            namespace: openshift-lws-operator
+        sailOperator:
+          managementPolicy: Managed
+          configuration:
+            namespace: istio-system
+
+# CoreWeave cloud configuration
+coreweave:
+  enabled: false
+  cloudManager:
+    # Cloud Manager operator namespace
+    namespace: rhai-cloudmanager-system
+    # Cloud Manager container image
+    image: "registry.redhat.io/rhoai/odh-rhel9-operator@sha256:188b42013d5d7702fa42930a9e504d6c981820cb44d1683555e752951abd3078"
+    # Image pull policy
+    imagePullPolicy: Always
+    # Number of cloud manager replicas
+    replicas: 1
+    # Resources for the cloud manager container
+    resources:
+      limits:
+        cpu: 500m
+        memory: 1Gi
+      requests:
+        cpu: 100m
+        memory: 256Mi
+  kubernetesEngine:
+    # Create CoreWeaveKubernetesEngine CR via post-install hook
+    enabled: true
+    spec:
+      dependencies:
+        certManager:
+          managementPolicy: Managed
+          configuration: {}
+        gatewayAPI:
+          managementPolicy: Managed
+          configuration: {}
+        lws:
+          managementPolicy: Unmanaged  # Required only when need run WideEP, set to Managed then
+          configuration:
+            namespace: openshift-lws-operator
+        sailOperator:
+          managementPolicy: Managed
+          configuration:
+            namespace: istio-system
+
+# AWS cloud configuration
+aws:
+  enabled: false
+  cloudManager:
+    # Cloud Manager operator namespace
+    namespace: rhai-cloudmanager-system
+    # Cloud Manager container image
+    image: "registry.redhat.io/rhoai/odh-rhel9-operator@sha256:188b42013d5d7702fa42930a9e504d6c981820cb44d1683555e752951abd3078"
+    # Image pull policy
+    imagePullPolicy: Always
+    # Number of cloud manager replicas
+    replicas: 1
+    # Resources for the cloud manager container
+    resources:
+      limits:
+        cpu: 500m
+        memory: 1Gi
+      requests:
+        cpu: 100m
+        memory: 512Mi
+  kubernetesEngine:
+    # Create AWSKubernetesEngine CR via post-install hook
+    enabled: true
+    spec:
+      dependencies:
+        certManager:
+          managementPolicy: Managed
+          configuration: {}
+        gatewayAPI:
+          managementPolicy: Managed
+          configuration: {}
+        lws:
+          managementPolicy: Unmanaged
+          configuration:
+            namespace: openshift-lws-operator
+        sailOperator:
+          managementPolicy: Managed
+          configuration:
+            namespace: istio-system
+
+# Pull secret for private registries
+# Use --set-file imagePullSecret.dockerConfigJson=path/to/auth.json
+imagePullSecret:
+  # Name of the pull secret to create in target namespaces. This name MUST not be changed
+  # as it is referred also in other installed dependencies and not yet configurable.
+  name: rhai-pull-secret
+  # Docker config JSON content (populated via --set-file)
+  dockerConfigJson: ""
+  # Namespaces created by dependency operators where pull secrets should be injected
+  dependencyNamespaces:
+    - cert-manager-operator
+    - cert-manager
+
