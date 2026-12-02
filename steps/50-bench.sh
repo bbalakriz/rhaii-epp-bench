@@ -15,8 +15,8 @@ source "$REPO_ROOT/lib.sh"
 load_config
 
 BACKEND="${1:-all}"
-case "$BACKEND" in plain|llmd|all) ;; *)
-  echo "usage: $0 <plain|llmd|all>" >&2
+case "$BACKEND" in plain|llmd|all|reset) ;; *)
+  echo "usage: $0 <plain|llmd|all|reset>" >&2
   exit 1
   ;;
 esac
@@ -131,6 +131,7 @@ reset_model_cache() {
 case "$BACKEND" in
   plain) run_bench plain "$TARGET_plain" ;;
   llmd)  run_bench llmd  "$TARGET_llmd" ;;
+  reset) reset_model_cache ;;
   all)   run_bench plain "$TARGET_plain"
          reset_model_cache
          run_bench llmd  "$TARGET_llmd" ;;
