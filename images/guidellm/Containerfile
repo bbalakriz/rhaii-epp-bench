@@ -1,0 +1,32 @@
+# guidellm on a Red Hat hardened base: UBI 9 Python 3.11, runs as non-root uid 1001.
+# Replaces the per-run `pip install guidellm` inside benchmark pods
+# (see GUIDELLM_IMAGE in env.sh; steps/50-bench.sh adopts it on its next change).
+#
+# Build + push (EKS nodes are x86_64):
+#   podman build --platform linux/amd64 -t quay.io/balki404/guidellm:0.8.1 images/guidellm/
+#   podman push quay.io/balki404/guidellm:0.8.1
+FROM registry.access.redhat.com/ubi9/python-311
+
+ARG GUIDELLM_VERSION=0.8.1
+
+LABEL name="guidellm" \
+      vendor="Red Hat" \
+      version="${GUIDELLM_VERSION}" \
+      summary="guidellm LLM benchmarking tool on UBI 9 python-311" \
+      description="guidellm ${GUIDELLM_VERSION} on registry.access.redhat.com/ubi9/python-311; non-root; used for in-cluster benchmark pods on EKS"
+
+# install as root (site-packages), then drop to the image's non-root user.
+# torch CPU wheel first: guidellm is a load generator — the default linux torch
+# wheel drags in the whole CUDA-13 nvidia-* stack (~5GB) it never touches.
+USER root
+RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu \
+    && pip install --no-cache-dir guidellm==${GUIDELLM_VERSION} \
+    && mkdir -p /workspace \
+    && chown -R 1001:0 /opt/app-root /workspace \
+    && chmod -R g=u /opt/app-root /workspace
+
+USER 1001
+WORKDIR /workspace
+
+ENTRYPOINT ["guidellm"]
+CMD ["--help"]

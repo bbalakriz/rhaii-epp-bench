@@ -47,6 +47,10 @@ MODEL_PROFILE="${MODEL_PROFILE:-qwen25-7b}"
 
 # --- benchmark knobs (shared by plain + llmd runs for apples-to-apples) ----------
 GUIDELLM_VERSION="${GUIDELLM_VERSION:-0.8.1}"
+# UBI9-hardened guidellm image (images/guidellm/Containerfile, podman build
+# --platform linux/amd64). NOT yet used by steps/50-bench.sh (still pip-installs
+# per run); adopt by replacing the pip-install pod command with this image.
+GUIDELLM_IMAGE="${GUIDELLM_IMAGE:-quay.io/balki404/guidellm:0.8.1}"
 BENCH_RATES="${BENCH_RATES:-0.5,1.0,1.5,2.0,2.5}"   # req/s sweep
 BENCH_WARMUP="${BENCH_WARMUP:-10}"                  # seconds
 BENCH_MAX_DURATION="${BENCH_MAX_DURATION:-90}"      # seconds per rate
