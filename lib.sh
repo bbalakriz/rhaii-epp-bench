@@ -75,10 +75,20 @@ vllm_args_block() {
 }
 
 # render <template> <output> — envsubst the template; fail loudly on any
-# placeholder that has no value (drift between templates and config).
+# placeholder that has no value AND on any placeholder whose variable is not
+# defined at all (envsubst silently substitutes undefined vars as empty, which
+# once produced an empty --profile and a guidellm usage error).
 render() {
-  local tmpl="$1" out="$2"
+  local tmpl="$1" out="$2" var missing=0
   require_file "$tmpl"
+  while IFS= read -r var; do
+    var="${var#\$\{}"; var="${var%\}}"
+    if [[ -z "${!var+x}" ]]; then
+      echo "ERROR: $tmpl uses undefined \$$var" >&2
+      missing=1
+    fi
+  done < <(grep -oE '\$\{[A-Z_][A-Z0-9_]*\}' "$tmpl")
+  (( missing == 0 )) || exit 1
   mkdir -p "$(dirname "$out")"
   envsubst < "$tmpl" > "$out"
   if grep -qE '\$\{[A-Z_][A-Z0-9_]*\}' "$out"; then

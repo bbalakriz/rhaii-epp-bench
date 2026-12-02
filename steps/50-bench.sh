@@ -90,20 +90,38 @@ run_bench() {
   done
   echo "guidellm exit code: $bench_rc"
 
-  copy_from_pod "$NS_WORKLOAD" "$pod" "/workspace/${stem}.json" "$OUTDIR/${stem}.json" results
-  kubectl exec -n "$NS_WORKLOAD" "$pod" -c results -- cat "/workspace/${stem}.csv" > "$OUTDIR/${stem}.csv"
-  run kubectl delete pod "$pod" -n "$NS_WORKLOAD"
-
+  # report failure BEFORE trying to copy — guidellm may not have written files
   if [[ "$bench_rc" != "0" ]]; then
+    run kubectl delete pod "$pod" -n "$NS_WORKLOAD"
     echo "ERROR: guidellm exited $bench_rc - logs: kubectl logs $pod -n $NS_WORKLOAD -c main" >&2
     return 1
   fi
+
+  copy_from_pod "$NS_WORKLOAD" "$pod" "/workspace/${stem}.json" "$OUTDIR/${stem}.json" results
+  kubectl exec -n "$NS_WORKLOAD" "$pod" -c results -- cat "/workspace/${stem}.csv" > "$OUTDIR/${stem}.csv"
+  run kubectl delete pod "$pod" -n "$NS_WORKLOAD"
   echo "results: $OUTDIR/${stem}.json + ${stem}.csv"
+}
+
+# clear vLLM KV/prefix caches between backends WITHOUT re-downloading the
+# model: kill pid 1 in each workload pod -> the container restarts (the pod's
+# model cache from the init phase persists, only engine state is reset), then
+# wait for the engines to be Ready again. Matches the run1 methodology, where
+# the GPU nodegroup recycle wiped engine state between plain and llmd.
+reset_model_cache() {
+  step_header "clearing vLLM KV/prefix caches between backends"
+  run_sh "for p in \$(kubectl get pods -n $NS_WORKLOAD -l app.kubernetes.io/name=$MODEL_ID -o name); do kubectl exec -n $NS_WORKLOAD \$p -c main -- kill 1 2>/dev/null || true; done"
+  if [[ "${DRY_RUN:-0}" != "1" ]]; then sleep 20; fi
+  # any pod that ignored SIGTERM (no restart yet) falls back to delete+recreate
+  run_sh "kubectl get pods -n $NS_WORKLOAD -l app.kubernetes.io/name=$MODEL_ID --no-headers | awk '\$4+0==0 {print \$1}' | xargs -I{} kubectl delete pod {} -n $NS_WORKLOAD --ignore-not-found"
+  echo "waiting for restarted engines to become Ready..."
+  run_sh "kubectl get pods -n $NS_WORKLOAD -l app.kubernetes.io/name=$MODEL_ID -o name | xargs -I{} kubectl wait {} -n $NS_WORKLOAD --for=condition=Ready --timeout=900s"
 }
 
 case "$BACKEND" in
   plain) run_bench plain "$TARGET_plain" ;;
   llmd)  run_bench llmd  "$TARGET_llmd" ;;
   all)   run_bench plain "$TARGET_plain"
+         reset_model_cache
          run_bench llmd  "$TARGET_llmd" ;;
 esac

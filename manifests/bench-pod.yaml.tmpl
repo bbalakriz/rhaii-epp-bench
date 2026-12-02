@@ -24,13 +24,13 @@ ${BENCH_PULL_SECRET_BLOCK}
         - --backend
         - 'kind=openai_http,target=${BENCH_TARGET},model=${MODEL_NAME},verify=false'
         - --profile
-        - '${BENCH_PROFILE_JSON}'
+        - '${PROFILE_JSON}'
         - --constraint
-        - '${BENCH_CONSTRAINT}'
+        - '${CONSTRAINT}'
         - --data
-        - '${BENCH_DATA_JSON}'
+        - '${DATA_JSON}'
         - --seed
-        - '${BENCH_SEED}'
+        - '${SEED}'
         - --output
         - kind=json,path=/workspace/${BENCH_OUTPUT_STEM}.json
         - --output
