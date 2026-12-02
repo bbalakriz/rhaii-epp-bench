@@ -89,17 +89,21 @@ render() {
   echo "rendered: $out"
 }
 
-# copy_from_pod <ns> <pod> <remote-path> <local-path>
+# copy_from_pod <ns> <pod> <remote-path> <local-path> [container]
 # 4MB-chunked copy via kubectl exec dd — avoids exec failures on the ~16MB
 # guidellm result files (mechanism carried over unchanged from the validated run).
+# Optional 5th arg targets a specific container (e.g. the bench pod's results
+# sidecar, which shares the emptyDir where main wrote the artifacts).
 copy_from_pod() {
-  local ns="$1" pod="$2" remote="$3" local_path="$4" size chunks i chunk=4
-  size=$(kubectl exec -n "$ns" "$pod" -- wc -c "$remote" | awk '{print $1}')
+  local ns="$1" pod="$2" remote="$3" local_path="$4" container="${5:-}" size chunks i chunk=4
+  local cflag=()
+  [[ -n "$container" ]] && cflag=(-c "$container")
+  size=$(kubectl exec -n "$ns" "${cflag[@]}" "$pod" -- wc -c "$remote" | awk '{print $1}')
   : > "$local_path"
   chunks=$(( (size + chunk * 1024 * 1024 - 1) / (chunk * 1024 * 1024) ))
   echo "copying $remote (${size} bytes) in ${chunks} chunk(s)"
   for ((i = 0; i < chunks; i++)); do
-    kubectl exec -n "$ns" "$pod" -- dd if="$remote" bs=4M skip="$i" count=1 2>/dev/null >> "$local_path" || return 1
+    kubectl exec -n "$ns" "${cflag[@]}" "$pod" -- dd if="$remote" bs=4M skip="$i" count=1 2>/dev/null >> "$local_path" || return 1
   done
 }
 

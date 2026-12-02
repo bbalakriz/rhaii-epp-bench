@@ -1,0 +1,54 @@
+# Rendered per backend by steps/50-bench.sh via envsubst.
+# main runs guidellm (hardened image, no per-run pip install) writing results to
+# the shared emptyDir; the results sidecar keeps the pod Running after main
+# exits so the host can exec-copy artifacts (exec is impossible in the
+# Succeeded phase — that is how the first kubectl-run version lost its results).
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bench-${BENCH_BACKEND}
+  namespace: ${NS_WORKLOAD}
+  labels:
+    app.kubernetes.io/name: llm-bench
+    app.kubernetes.io/component: benchmark
+    bench.hsbc.io/backend: ${BENCH_BACKEND}
+spec:
+  restartPolicy: Never
+${BENCH_PULL_SECRET_BLOCK}
+  containers:
+    - name: main
+      image: ${GUIDELLM_IMAGE}
+      workingDir: /workspace
+      args:
+        - run
+        - --backend
+        - 'kind=openai_http,target=${BENCH_TARGET},model=${MODEL_NAME},verify=false'
+        - --profile
+        - '${BENCH_PROFILE_JSON}'
+        - --constraint
+        - '${BENCH_CONSTRAINT}'
+        - --data
+        - '${BENCH_DATA_JSON}'
+        - --seed
+        - '${BENCH_SEED}'
+        - --output
+        - kind=json,path=/workspace/${BENCH_OUTPUT_STEM}.json
+        - --output
+        - kind=csv,path=/workspace/${BENCH_OUTPUT_STEM}.csv
+      resources:
+        requests:
+          cpu: 500m
+          memory: 256Mi
+        limits:
+          cpu: "2"
+          memory: 1Gi
+    # keeps the pod Running after main exits; shares /workspace for the copy
+    - name: results
+      image: registry.access.redhat.com/ubi9/ubi-minimal:latest
+      command: ["/bin/sh", "-c", "sleep infinity"]
+      volumeMounts:
+        - name: results
+          mountPath: /workspace
+  volumes:
+    - name: results
+      emptyDir: {}

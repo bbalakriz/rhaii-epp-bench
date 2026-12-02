@@ -1,9 +1,14 @@
 #!/usr/bin/env bash
 # 50-bench.sh <plain|llmd|all> — headless guidellm run(s) against the chosen
-# backend(s). Results land in benchmarks/$RUN_ID/ as <backend>-<model>-<gpu>.{json,csv}
-# Both backends share the same profile/data/seed, so runs stay apples-to-apples.
+# backend(s), via the hardened image (GUIDELLM_IMAGE) and a rendered bench pod
+# (manifests/bench-pod.yaml.tmpl). Results land in benchmarks/$RUN_ID/ as
+# <backend>-<model>-<gpu>.{json,csv}. Both backends share the same
+# profile/data/seed, so runs stay apples-to-apples.
 #   plain: vLLM pods directly via the round-robin ClusterIP service (no router)
 #   llmd:  productized xKS Istio gateway + llm-d EPP (prefix + queue + KV aware)
+# The bench pod carries a results sidecar sharing an emptyDir: guidellm (main)
+# exits when done, the sidecar keeps the pod Running so the exec-based copy
+# always has a live container to read from.
 set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$REPO_ROOT/lib.sh"
@@ -30,41 +35,70 @@ DATA_JSON="$(printf '{"kind":"synthetic_text","prompt_tokens":%s,"output_tokens"
   "$BENCH_PROMPT_TOKENS" "$BENCH_OUTPUT_TOKENS" "$BENCH_BUCKET_WEIGHT" "$BENCH_PREFIX_COUNT" "$BENCH_PREFIX_TOKENS")"
 SEED="kind=static,value=${BENCH_SEED}"
 
+# optional pull secret for a private GUIDELLM_IMAGE registry (public quay repo: unset)
+if [[ -n "${BENCH_PULL_SECRET:-}" ]]; then
+  BENCH_PULL_SECRET_BLOCK="imagePullSecrets:
+  - name: ${BENCH_PULL_SECRET}"
+else
+  BENCH_PULL_SECRET_BLOCK=""
+fi
+export PROFILE_JSON CONSTRAINT DATA_JSON SEED BENCH_PULL_SECRET_BLOCK
+
 run_bench() {
   local backend="$1" target="$2"
-  local remote_json="${backend}-${MODEL_ID}-${GPU_PROFILE}.json"
-  local remote_csv="${backend}-${MODEL_ID}-${GPU_PROFILE}.csv"
+  local stem="${backend}-${MODEL_ID}-${GPU_PROFILE}"
   local pod="bench-${backend}"
 
-  local remote_cmd="pip install -q guidellm==${GUIDELLM_VERSION} && guidellm run \
-    --backend 'kind=openai_http,target=${target},model=${MODEL_NAME},verify=false' \
-    --profile '${PROFILE_JSON}' \
-    --constraint '${CONSTRAINT}' \
-    --data '${DATA_JSON}' \
-    --seed '${SEED}' \
-    --output kind=json,path=/${remote_json} \
-    --output kind=csv,path=/${remote_csv}"
+  BENCH_BACKEND="$backend"
+  BENCH_TARGET="$target"
+  BENCH_OUTPUT_STEM="$stem"
+  export BENCH_BACKEND BENCH_TARGET BENCH_OUTPUT_STEM
 
-  run kubectl run "$pod" -n "$NS_WORKLOAD" \
-    --image=python:3.11-slim \
-    --restart=Never \
-    --command -- bash -c "$remote_cmd"
+  render "$REPO_ROOT/manifests/bench-pod.yaml.tmpl" "$REPO_ROOT/rendered/bench-${backend}.yaml"
 
   if [[ "${DRY_RUN:-0}" == "1" ]]; then
+    echo "[dry-run] kubectl delete pod $pod -n $NS_WORKLOAD --ignore-not-found (pre-clean stale pod)"
+    echo "[dry-run] kubectl apply -f $REPO_ROOT/rendered/bench-${backend}.yaml"
     echo "[dry-run] kubectl wait pod/$pod -n $NS_WORKLOAD --for=condition=ready --timeout=300s"
-    echo "[dry-run] wait_pod_done $NS_WORKLOAD $pod (Succeeded/Failed)"
-    echo "[dry-run] copy_from_pod $NS_WORKLOAD $pod /${remote_json} $OUTDIR/${remote_json}"
-    echo "[dry-run] kubectl exec $pod -- cat /${remote_csv} > $OUTDIR/${remote_csv}"
-    echo "[dry-run] kubectl delete pod $pod -n $NS_WORKLOAD --ignore-not-found"
+    echo "[dry-run] poll: main container state.terminated.exitCode (pod stays Running via sidecar)"
+    echo "[dry-run] copy_from_pod $NS_WORKLOAD $pod /workspace/${stem}.json $OUTDIR/${stem}.json results"
+    echo "[dry-run] kubectl exec -c results $pod -- cat /workspace/${stem}.csv > $OUTDIR/${stem}.csv"
+    echo "[dry-run] kubectl delete pod $pod -n $NS_WORKLOAD"
     return 0
   fi
 
-  kubectl wait --for=condition=ready "pod/$pod" -n "$NS_WORKLOAD" --timeout=300s
-  wait_pod_done "$NS_WORKLOAD" "$pod"
-  copy_from_pod "$NS_WORKLOAD" "$pod" "/${remote_json}" "$OUTDIR/${remote_json}"
-  kubectl exec -n "$NS_WORKLOAD" "$pod" -- cat "/${remote_csv}" > "$OUTDIR/${remote_csv}"
-  kubectl delete pod "$pod" -n "$NS_WORKLOAD" --ignore-not-found
-  echo "results: $OUTDIR/${remote_json} + ${remote_csv}"
+  # pre-clean any stale pod with this name (its artifacts, if any, are already
+  # copied or unrecoverable — a completed main container cannot be exec'd into)
+  run_sh "kubectl delete pod $pod -n $NS_WORKLOAD --ignore-not-found"
+  run kubectl apply -f "$REPO_ROOT/rendered/bench-${backend}.yaml"
+  run kubectl wait --for=condition=ready "pod/$pod" -n "$NS_WORKLOAD" --timeout=300s
+
+  # wait for the guidellm container to terminate; the sidecar keeps the pod
+  # Running, so the copy below always has a live container to read from
+  echo "waiting for guidellm to finish (polling main container state)..."
+  local waited=0 bench_rc=""
+  while true; do
+    bench_rc="$(kubectl get pod "$pod" -n "$NS_WORKLOAD" \
+      -o jsonpath='{.status.containerStatuses[?(@.name=="main")].state.terminated.exitCode}' 2>/dev/null || true)"
+    [[ -n "$bench_rc" ]] && break
+    waited=$((waited + 30))
+    if (( waited >= 3600 )); then
+      echo "ERROR: benchmark did not finish within 60 min - logs: kubectl logs $pod -n $NS_WORKLOAD -c main" >&2
+      return 1
+    fi
+    sleep 30
+  done
+  echo "guidellm exit code: $bench_rc"
+
+  copy_from_pod "$NS_WORKLOAD" "$pod" "/workspace/${stem}.json" "$OUTDIR/${stem}.json" results
+  kubectl exec -n "$NS_WORKLOAD" "$pod" -c results -- cat "/workspace/${stem}.csv" > "$OUTDIR/${stem}.csv"
+  run kubectl delete pod "$pod" -n "$NS_WORKLOAD"
+
+  if [[ "$bench_rc" != "0" ]]; then
+    echo "ERROR: guidellm exited $bench_rc - logs: kubectl logs $pod -n $NS_WORKLOAD -c main" >&2
+    return 1
+  fi
+  echo "results: $OUTDIR/${stem}.json + ${stem}.csv"
 }
 
 case "$BACKEND" in
