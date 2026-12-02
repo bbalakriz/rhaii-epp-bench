@@ -56,14 +56,20 @@ load_config() {
               CPU_NODEGROUP_NAME
 }
 
-# Join model-policy args (model profile) + serving args (gpu profile) into an
+# Join serving args (gpu profile) + model-policy args (model profile) into an
 # indented YAML sequence block for the llmisvc template.
+# Order matters: gpu args first, model args last — so a model profile can
+# override a gpu-profile default (e.g. --gpu-memory-utilization).
 # The @+ guard keeps this safe on bash 3.2 under `set -u` if an array is empty.
 vllm_args_block() {
   local out="" a
-  for a in ${VLLM_MODEL_ARGS[@]+"${VLLM_MODEL_ARGS[@]}"} \
-           ${VLLM_GPU_ARGS[@]+"${VLLM_GPU_ARGS[@]}"}; do
-    out+="          - \"${a}\""$'\n'
+  for a in ${VLLM_GPU_ARGS[@]+"${VLLM_GPU_ARGS[@]}"} \
+           ${VLLM_MODEL_ARGS[@]+"${VLLM_MODEL_ARGS[@]}"}; do
+    # YAML double-quoted scalar: escape backslashes first, then double quotes.
+    # (Args carrying \" survive the KServe wrapper's eval and reach vLLM as ".)
+    local esc="${a//\\/\\\\}"
+    esc="${esc//\"/\\\"}"
+    out+="          - \"${esc}\""$'\n'
   done
   printf '%s' "$out"
 }

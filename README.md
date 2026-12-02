@@ -1,4 +1,4 @@
-# hsbc — vLLM vs llm-d inference benchmark on EKS
+# vLLM vs llm-d inference benchmark on EKS
 
 Stands up Red Hat AI Inference on XKS (RHOAI 3.5.4 operator stack) on a
 disposable EKS cluster, serves one vLLM model through two paths, and measures
@@ -39,8 +39,7 @@ shape for whatever model/GPU you picked.
 
 (`g6e-xlarge` = 1x L40S 48GB per node; see `config/gpu/` and `config/model/`
 for available profiles. The validated pairing is qwen25-7b + g6-xlarge —
-qwen38-27b-fp8 is the intended L40S example but has not been run on this stack
-yet.)
+qwen38-27b-fp8 + g6e-xlarge)
 
 Optional preview — every step prints exactly what it would run, nothing
 touches AWS or any cluster:
@@ -119,6 +118,20 @@ documented combination, not code.
 - model pods Pending → `kubectl describe pod -n llm-inference`; usual causes:
   GPU nodegroup still joining (`./steps/60-scale.sh 3`), missing pull secret,
   storage-initializer image mismatch (steps/30 realigns it — see its comment).
+- `ServiceUnavailable: failed to find endpoint candidates` → the vLLM pods are
+  not Ready yet. Big models take 10-20 min on first deploy (image + model
+  download + load); the llmisvc template carries a 30-min startupProbe override
+  because the controller default (10 min) probe-kills anything above ~7B.
+- Swapping models on a fully-occupied GPU nodegroup wedges the rollout (the
+  surge pod needs a free GPU slot, and the controller resets the deployment to
+  RollingUpdate): `kubectl scale deployment <MODEL_ID>-kserve --replicas=0` then
+  `--replicas=$MODEL_REPLICAS` — old pods leave, new pods schedule.
+- Engine-init OOM or sizing errors on big/hybrid models: the
+  `config/model/qwen38-27b-fp8.env` profile is the worked example — model args
+  override gpu-profile args (lib.sh appends them last), `--hf-overrides` JSON
+  needs backslash-escaped quotes (the KServe wrapper eval's the args), and
+  hybrid (gated-delta-net) models need `--max-num-seqs` under the available
+  Mamba-block count.
 - bench pod produced nothing → `kubectl logs pod/bench-plain -n llm-inference`.
 - steps/20 prints a fallback hint if a future chart stops wiring the errata
   `relatedImages` through to the operator env.

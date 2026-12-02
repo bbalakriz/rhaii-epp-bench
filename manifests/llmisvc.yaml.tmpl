@@ -20,6 +20,18 @@ spec:
 ${VLLM_ARGS_BLOCK}
           # --max-num-partial-prefills=4
           # --max-long-partial-prefills=1
+        # The controller-generated startup probe allows only 10 min (60x10s) — less
+        # than image pull + model download + shard load + engine init for anything
+        # above ~7B. Override with a 30-min budget (matched to the generated probe:
+        # /health on 8000 over HTTPS — the KServe vLLM image serves TLS).
+        startupProbe:
+          httpGet:
+            path: /health
+            port: 8000
+            scheme: HTTPS
+          periodSeconds: 10
+          timeoutSeconds: 3
+          failureThreshold: 180
         resources:
           limits:
             nvidia.com/gpu: "${GPU_PER_POD}"
