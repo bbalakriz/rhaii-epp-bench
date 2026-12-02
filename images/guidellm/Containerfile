@@ -21,6 +21,7 @@ LABEL name="guidellm" \
 USER root
 RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu \
     && pip install --no-cache-dir guidellm==${GUIDELLM_VERSION} \
+    && pip install --no-cache-dir matplotlib \
     && mkdir -p /workspace \
     && chown -R 1001:0 /opt/app-root /workspace \
     && chmod -R g=u /opt/app-root /workspace

@@ -42,6 +42,9 @@ ${BENCH_PULL_SECRET_BLOCK}
         limits:
           cpu: "2"
           memory: 2Gi   # torch-CPU runtime + guidellm: 1Gi got SIGKILLed at startup
+      volumeMounts:
+        - name: results  # main MUST share the sidecar's volume — artifacts are
+          mountPath: /workspace  # extracted by exec'ing into the sidecar
     # keeps the pod Running after main exits; shares /workspace for the copy
     - name: results
       image: registry.access.redhat.com/ubi9/ubi-minimal:latest

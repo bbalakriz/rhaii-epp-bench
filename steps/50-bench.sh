@@ -102,6 +102,11 @@ run_bench() {
     return 1
   fi
 
+  # artifacts must exist in the shared volume before copying; a missing file
+  # with rc=0 means main wrote outside the shared volume — surface it clearly
+  run_sh "kubectl exec -n $NS_WORKLOAD $pod -c results -- test -f /workspace/${stem}.json" \
+    || { echo "ERROR: $stem.json missing from the shared results volume (check main's logs + volumeMounts)" >&2; return 1; }
+
   copy_from_pod "$NS_WORKLOAD" "$pod" "/workspace/${stem}.json" "$OUTDIR/${stem}.json" results
   kubectl exec -n "$NS_WORKLOAD" "$pod" -c results -- cat "/workspace/${stem}.csv" > "$OUTDIR/${stem}.csv"
   run kubectl delete pod "$pod" -n "$NS_WORKLOAD"
