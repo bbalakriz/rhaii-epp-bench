@@ -53,15 +53,18 @@ Then, in order:
     ./steps/20-rhaii.sh               # ~10-15 min RHAI operator stack; verifies errata image pins
     ./steps/30-workload.sh            # ~5-10 min  namespace, pull secret, model pods, round-robin svc
     ./steps/40-smoke.sh               # seconds    one chat completion; expect JSON containing "content"
-    ./steps/50-bench.sh all           # ~20 min    plain + llmd sweeps (or run each separately)
-    python3 scripts/compare.py benchmarks/<run-id>
-    ./steps/60-scale.sh 0             # park the GPU nodes — GPU billing stops
+    ./steps/50-bench.sh all              # plain + llmd runs (or each separately)
+    podman run --rm -v "$PWD":/work -w /work --entrypoint python \
+      quay.io/balki404/guidellm:0.8.1 scripts/compare.py benchmarks/<run-id>
+    ./steps/60-scale.sh 0                # park the GPU nodes — GPU billing stops
     ./steps/60-scale.sh 0 cpu-control-nodes   # optional: park the CPU pool too (RHAI/Istio
                                               #   pods go Pending, self-heal on wake)
 
 Results land in `benchmarks/<YYYYMMDD-HHMM>/` as
-`<backend>-<model>-<gpu>.{json,csv}` + `summary.md`. The ~16MB JSONs stay
-local (gitignored); the CSVs and summary.md are the git record.
+`<backend>-<model>-<gpu>.{json,csv}` + `summary.md` + `comparison.png` — a
+4-panel figure (mean/p50 TTFT, p95/p99 tail TTFT, prefix-cache hit rate,
+inter-token latency) with improvement annotations. The ~16MB JSONs stay
+local (gitignored); the CSVs, summary.md and the figure are the git record.
 
 Variants:
 
