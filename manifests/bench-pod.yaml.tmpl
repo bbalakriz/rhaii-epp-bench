@@ -38,10 +38,10 @@ ${BENCH_PULL_SECRET_BLOCK}
       resources:
         requests:
           cpu: 500m
-          memory: 256Mi
+          memory: 512Mi
         limits:
           cpu: "2"
-          memory: 1Gi
+          memory: 2Gi   # torch-CPU runtime + guidellm: 1Gi got SIGKILLed at startup
     # keeps the pod Running after main exits; shares /workspace for the copy
     - name: results
       image: registry.access.redhat.com/ubi9/ubi-minimal:latest

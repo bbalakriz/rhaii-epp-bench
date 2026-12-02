@@ -90,10 +90,15 @@ run_bench() {
   done
   echo "guidellm exit code: $bench_rc"
 
-  # report failure BEFORE trying to copy — guidellm may not have written files
+  # report failure BEFORE trying to copy — guidellm may not have written files.
+  # KEEP the pod on failure: it holds the logs that explain the exit code.
   if [[ "$bench_rc" != "0" ]]; then
-    run kubectl delete pod "$pod" -n "$NS_WORKLOAD"
-    echo "ERROR: guidellm exited $bench_rc - logs: kubectl logs $pod -n $NS_WORKLOAD -c main" >&2
+    local reason
+    reason="$(kubectl get pod "$pod" -n "$NS_WORKLOAD" \
+      -o jsonpath='{.status.containerStatuses[?(@.name=="main")].state.terminated.reason}' 2>/dev/null || true)"
+    echo "ERROR: guidellm exited $bench_rc (${reason:-unknown reason}) — pod kept for inspection" >&2
+    kubectl logs "$pod" -n "$NS_WORKLOAD" -c main --tail=25 >&2 2>/dev/null || true
+    echo "delete with: kubectl delete pod $pod -n $NS_WORKLOAD" >&2
     return 1
   fi
 
