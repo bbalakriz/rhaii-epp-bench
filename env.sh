@@ -4,7 +4,9 @@
 # Nothing in this file executes.
 
 # --- cluster -----------------------------------------------------------------
-CLUSTER_NAME="${CLUSTER_NAME:-rhaii-eks}"
+# The active benchmark cluster. Clusters are disposable; bump this when a new
+# one is created (10-cluster.sh) and tear the old one down (90-teardown.sh).
+CLUSTER_NAME="${CLUSTER_NAME:-rhaii-l40s-b2}"
 CLUSTER_REGION="${CLUSTER_REGION:-us-east-1}"   # us-west-2 also viable for GPU capacity
 K8S_VERSION="${K8S_VERSION:-1.33}"              # RHAII 3.5 requires Kubernetes 1.33+
 
@@ -51,9 +53,11 @@ GUIDELLM_VERSION="${GUIDELLM_VERSION:-0.8.1}"
 # --platform linux/amd64; public quay repo, no pull secret needed). Used by
 # steps/50-bench.sh via manifests/bench-pod.yaml.tmpl.
 GUIDELLM_IMAGE="${GUIDELLM_IMAGE:-quay.io/balki404/guidellm:0.8.1}"
-BENCH_RATES="${BENCH_RATES:-0.5,1.0,1.5,2.0,2.5}"   # req/s sweep
-BENCH_WARMUP="${BENCH_WARMUP:-10}"                  # seconds
-BENCH_MAX_DURATION="${BENCH_MAX_DURATION:-90}"      # seconds per rate
+# Closed-loop load: N simulated users, each sending the next request as soon
+# as their previous one finishes (guidellm 'concurrent' profile). The client
+# story is "how many concurrent users", not "how many req/s".
+BENCH_USERS="${BENCH_USERS:-25,50,100,200,400}"
+BENCH_MAX_DURATION="${BENCH_MAX_DURATION:-180}"      # seconds per user level
 BENCH_PROMPT_TOKENS="${BENCH_PROMPT_TOKENS:-256}"
 BENCH_OUTPUT_TOKENS="${BENCH_OUTPUT_TOKENS:-128}"
 BENCH_BUCKET_WEIGHT="${BENCH_BUCKET_WEIGHT:-100}"

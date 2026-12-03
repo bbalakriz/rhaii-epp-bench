@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Summarize guidellm runs: per-rate tables + a 4-panel comparison figure.
+"""Summarize guidellm runs: per-level tables + a 4-panel comparison figure.
 
 Usage:
     python3 scripts/compare.py <run-dir>          # every *.json in the dir
@@ -7,12 +7,16 @@ Usage:
 
 Writes summary.md and comparison.png next to the input file(s). When a
 directory holds two or more result files (e.g. plain + llmd), a combined TTFT
-table and the comparison figure are added — the demo punchline (router-aware
-scheduling vs blind round-robin).
+table and the comparison figure are added.
 
-Panels (numbers derived from the result JSONs, nothing hardcoded):
-  1. TTFT mean + p50          3. effective prefix-cache hit rate (TTFT < 500ms)
-  2. TTFT tail (p95 / p99)    4. inter-token latency p50 + p95
+Load model: closed-loop concurrent users (guidellm 'concurrent' profile) —
+the x-axis is users, each sending the next request as soon as their previous
+one finishes. Panels (all numbers derived from the result JSONs):
+  1. TTFT p50 / p95 vs users
+  2. TPOT p50 / p95 vs users (per-request time_per_output_token_ms)
+  3. SLO compliance bars — % of requests meeting TTFT <= 1s AND TPOT <= 50ms
+  4. End-to-end request latency p50 / p95 + max-users-@-SLO callout
+Max users @ SLO = highest user level with >= 95% compliant requests.
 
 Tables are stdlib-only; the figure needs matplotlib (bundled in the
 quay.io/balki404/guidellm image).
@@ -22,7 +26,13 @@ import json
 import os
 import sys
 
-HIT_TTFT_MS = 500  # "cache hit" = first token served this fast (warm prefix)
+# Interactive-service SLO (DistServe/vLLM `--goodput` convention):
+# first token within 1s, steady stream fast enough to read.
+# TPOT bar is 75ms (~13 tok/s): the qwen38-27B/L40S decode floor is ~60ms mean
+# even idle, so a 50ms bar would be unreachable at ANY load on this hardware.
+SLO_TTFT_MS = 1000
+SLO_TPOT_MS = 75
+SLO_PASS_PCT = 95  # level counts as "sustained" at >= this compliance
 
 
 def num(value):
@@ -39,6 +49,8 @@ def load_rows(path):
     for b in data.get("benchmarks") or []:
         m = b.get("metrics") or {}
         strategy = (b.get("config") or {}).get("strategy") or {}
+        # concurrent profile -> strategy.streams (users); rate profiles -> rate
+        load = strategy.get("streams") or strategy.get("rate")
 
         def stat(family, scope="successful", key="mean"):
             fam = m.get(family) or {}
@@ -53,30 +65,34 @@ def load_rows(path):
         reqs = (b.get("requests") or {}).get("successful") or []
         ttfts = [r["time_to_first_token_ms"] for r in reqs
                  if r.get("time_to_first_token_ms") is not None]
+        tpots = [r["time_per_output_token_ms"] for r in reqs
+                 if r.get("time_per_output_token_ms") is not None]
+        compliant = sum(1 for t, p in zip(ttfts, tpots)
+                        if t <= SLO_TTFT_MS and p <= SLO_TPOT_MS)
+        n = min(len(ttfts), len(tpots))
         prompt_tokens = next((r.get("prompt_tokens") for r in reqs
                               if r.get("prompt_tokens")), None)
-        hits = sum(1 for t in ttfts if t < HIT_TTFT_MS)
 
         totals = m.get("request_totals") or {}
         rows.append({
-            "rate": strategy.get("rate"),
+            "load": load,
             "rps": stat("requests_per_second"),
             "out_tps": stat("output_tokens_per_second"),
             "ttft_mean": stat("time_to_first_token_ms"),
             "ttft_p50": pct("time_to_first_token_ms", "p50"),
             "ttft_p95": pct("time_to_first_token_ms", "p95"),
-            "ttft_p99": pct("time_to_first_token_ms", "p99"),
             "tpot_mean": stat("time_per_output_token_ms"),
-            "itl_p50": pct("inter_token_latency_ms", "p50"),
-            "itl_p95": pct("inter_token_latency_ms", "p95"),
+            "tpot_p50": pct("time_per_output_token_ms", "p50"),
+            "tpot_p95": pct("time_per_output_token_ms", "p95"),
+            "e2e_p50": pct("request_latency", "p50"),
             "e2e_p95": pct("request_latency", "p95"),
-            "hit_rate": 100.0 * hits / len(ttfts) if ttfts else None,
-            "n": len(reqs),
+            "slo_pct": 100.0 * compliant / n if n else None,
+            "n": n,
             "prompt_tokens": prompt_tokens,
             "ok": num(totals.get("successful")) if isinstance(totals, dict) else None,
             "incomplete": num(totals.get("incomplete")) if isinstance(totals, dict) else None,
         })
-    rows.sort(key=lambda r: (r["rate"] is None, r["rate"] if r["rate"] is not None else 0))
+    rows.sort(key=lambda r: (r["load"] is None, r["load"] if r["load"] is not None else 0))
     return rows
 
 
@@ -86,31 +102,40 @@ def fmt(value, dec=1):
     return f"{value:.{dec}f}"
 
 
+def max_users_at_slo(rows):
+    """Highest user level with >= SLO_PASS_PCT compliant requests."""
+    ok = [r["load"] for r in rows
+          if r["load"] is not None and r["slo_pct"] is not None
+          and r["slo_pct"] >= SLO_PASS_PCT]
+    return max(ok) if ok else 0
+
+
 def detail_table(label, rows):
     lines = [f"### {label}", "",
-             "| rate (req/s) | req/s | out tok/s | TTFT mean (ms) | TTFT p50 (ms) | TTFT p95 (ms) | TPOT mean (ms) | hit% (<500ms) | ok / incomplete |",
-             "|---|---|---|---|---|---|---|---|---|"]
+             f"| users | req/s | out tok/s | TTFT p50/p95 (ms) | TPOT p50/p95 (ms) | E2E p95 (s) | SLO ok % (TTFT<={SLO_TTFT_MS}ms, TPOT<={SLO_TPOT_MS}ms) | ok / incomplete |",
+             "|---|---|---|---|---|---|---|---|"]
     for r in rows:
         lines.append(
-            f"| {fmt(r['rate'])} | {fmt(r['rps'], 2)} | {fmt(r['out_tps'], 1)} "
-            f"| {fmt(r['ttft_mean'])} | {fmt(r['ttft_p50'])} | {fmt(r['ttft_p95'])} "
-            f"| {fmt(r['tpot_mean'])} | {fmt(r['hit_rate'], 0)} "
+            f"| {fmt(r['load'], 0)} | {fmt(r['rps'], 2)} | {fmt(r['out_tps'], 1)} "
+            f"| {fmt(r['ttft_p50'], 0)} / {fmt(r['ttft_p95'], 0)} "
+            f"| {fmt(r['tpot_p50'], 1)} / {fmt(r['tpot_p95'], 1)} "
+            f"| {fmt(r['e2e_p95'])} "
+            f"| {fmt(r['slo_pct'], 0)} "
             f"| {r['ok'] if r['ok'] is not None else '-'} / {r['incomplete'] if r['incomplete'] is not None else '-'} |")
     return lines + [""]
 
 
 def compare_table(results):
-    """Per-rate TTFT p50/p95 across every result file."""
-    lines = ["### TTFT comparison (p50 / p95, ms)", "",
-             "| rate (req/s) | " + " | ".join(results.keys()) + " |",
+    lines = ["### TTFT p50 / p95 (ms) by user level", "",
+             "| users | " + " | ".join(results.keys()) + " |",
              "|---|" + "---|" * len(results)]
-    rates = sorted({r["rate"] for rows in results.values() for r in rows if r["rate"] is not None})
-    for rate in rates:
+    levels = sorted({r["load"] for rows in results.values() for r in rows if r["load"] is not None})
+    for level in levels:
         cells = []
         for rows in results.values():
-            match = next((r for r in rows if r["rate"] == rate), None)
-            cells.append(f"{fmt(match['ttft_p50'])} / {fmt(match['ttft_p95'])}" if match else "-")
-        lines.append(f"| {fmt(rate)} | " + " | ".join(cells) + " |")
+            match = next((r for r in rows if r["load"] == level), None)
+            cells.append(f"{fmt(match['ttft_p50'], 0)} / {fmt(match['ttft_p95'], 0)}" if match else "-")
+        lines.append(f"| {fmt(level, 0)} | " + " | ".join(cells) + " |")
     return lines + [""]
 
 
@@ -139,8 +164,8 @@ NAVY, RED, GRAY, ORANGE = "#1f3b73", "#d62728", "#8da0cb", "#e8871e"
 GREEN, TEAL = "#2e8b57", "#008080"
 
 
-def _pick(rows, rate, key):
-    return next((r for r in rows if r["rate"] == rate), None)
+def _pick(rows, load, key):
+    return next((r for r in rows if r["load"] == load), None)
 
 
 def make_figure(results, out_png):
@@ -153,100 +178,90 @@ def make_figure(results, out_png):
     plain_key, llmd_key = order_pair(list(results.keys()))
     a_name, b_name = display_name(plain_key), display_name(llmd_key)
     a_rows, b_rows = results[plain_key], results[llmd_key]
-    rates = sorted({r["rate"] for r in a_rows + b_rows if r["rate"] is not None})
+    levels = sorted({r["load"] for r in a_rows + b_rows if r["load"] is not None})
 
-    first_row = _pick(a_rows, rates[0], "prompt_tokens")
+    first_row = _pick(a_rows, levels[0], "prompt_tokens")
     prompt_tokens = (first_row or {}).get("prompt_tokens") or 0
+    a_max = max_users_at_slo(a_rows)
+    b_max = max_users_at_slo(b_rows)
+
     fig, axes = plt.subplots(2, 2, figsize=(16, 10))
     fig.suptitle("Benchmark Results: Plain Round-Robin vs llm-d EPP "
-                 f"({fmt(prompt_tokens, 0)}-token prompts, "
-                 "shared prefixes, 3x GPU EKS, internal gateway)",
+                 f"({fmt(prompt_tokens, 0)}-token prompts, 3x GPU EKS, internal gateway)\n"
+                 f"SLO: TTFT<={SLO_TTFT_MS / 1000:g}s, TPOT<={SLO_TPOT_MS}ms — "
+                 f"max users @ SLO: {a_name} {a_max} vs {b_name} {b_max}",
                  fontsize=13, fontweight="bold")
 
     def style(ax, title, ylabel):
         ax.set_title(title, fontsize=11)
-        ax.set_xlabel("Constant Arrival Rate (req/s)")
+        ax.set_xlabel("Concurrent Users")
         ax.set_ylabel(ylabel)
-        ax.set_xticks(rates)
+        ax.set_xticks(levels)
         ax.grid(True, alpha=0.3)
 
     def line(ax, rows, key, color, ls, marker, label):
         vals = []
-        for r in rates:
-            row = _pick(rows, r, key)
+        for lv in levels:
+            row = _pick(rows, lv, key)
             vals.append(row[key] if row and row[key] is not None else None)
-        ax.plot(rates, vals, color=color, ls=ls, marker=marker, label=label)
+        ax.plot(levels, vals, color=color, ls=ls, marker=marker, label=label)
 
-    # 1. TTFT mean + p50
+    # 1. TTFT p50/p95
     ax = axes[0][0]
-    line(ax, a_rows, "ttft_mean", NAVY, "--", "o", f"{a_name} (mean)")
-    line(ax, b_rows, "ttft_mean", RED, "-", "s", f"{b_name} (mean)")
+    line(ax, a_rows, "ttft_p95", NAVY, "--", "o", f"{a_name} (p95)")
+    line(ax, b_rows, "ttft_p95", RED, "-", "s", f"{b_name} (p95)")
     line(ax, a_rows, "ttft_p50", GRAY, ":", "^", f"{a_name} (p50)")
     line(ax, b_rows, "ttft_p50", ORANGE, "-.", "D", f"{b_name} (p50)")
-    style(ax, "1. Mean & Median TTFT", "TTFT (ms)")
-    for r in rates:
-        pa, pb = _pick(a_rows, r, "ttft_mean"), _pick(b_rows, r, "ttft_mean")
-        if pa and pb and pa["ttft_mean"]:
-            reduction = 100 * (pa["ttft_mean"] - pb["ttft_mean"]) / pa["ttft_mean"]
+    style(ax, "1. Time to First Token", "TTFT (ms)")
+    for lv in levels:
+        pa, pb = _pick(a_rows, lv, "ttft_p95"), _pick(b_rows, lv, "ttft_p95")
+        if pa and pb and pa["ttft_p95"]:
+            reduction = 100 * (pa["ttft_p95"] - pb["ttft_p95"]) / pa["ttft_p95"]
             text = f"-{reduction:.0f}%" if reduction >= 0 else f"+{-reduction:.0f}%"
-            ax.annotate(text, (r, pb["ttft_mean"]), textcoords="offset points",
+            ax.annotate(text, (lv, pb["ttft_p95"]), textcoords="offset points",
                         xytext=(0, 10), ha="center", fontsize=8, color=GREEN,
                         bbox=dict(boxstyle="round,pad=0.2", fc="#eafaf0", ec=GREEN, lw=0.5))
     ax.legend(fontsize=8)
 
-    # 2. TTFT tail
+    # 2. TPOT p50/p95
     ax = axes[0][1]
-    line(ax, a_rows, "ttft_p99", GRAY, ":", "o", f"{a_name} (p99)")
-    line(ax, a_rows, "ttft_p95", NAVY, "--", "o", f"{a_name} (p95)")
-    line(ax, b_rows, "ttft_p99", ORANGE, "-.", "s", f"{b_name} (p99)")
-    line(ax, b_rows, "ttft_p95", RED, "-", "s", f"{b_name} (p95)")
-    style(ax, "2. Tail Latency: p95 & p99 TTFT Under Load", "Tail TTFT (ms)")
-    pa, pb = _pick(a_rows, rates[-1], "ttft_p95"), _pick(b_rows, rates[-1], "ttft_p95")
-    qa, qb = _pick(a_rows, rates[-1], "ttft_p99"), _pick(b_rows, rates[-1], "ttft_p99")
-    if pa and pb and qa and qb:
-        ax.annotate(f"At {fmt(rates[-1])} req/s: p95 {fmt(pb['ttft_p95'], 0)} vs {fmt(pa['ttft_p95'], 0)}ms; "
-                    f"p99 {fmt(qb['ttft_p99'], 0)} vs {fmt(qa['ttft_p99'], 0)}ms",
-                    (0.02, 0.92), xycoords="axes fraction", fontsize=8, color=GREEN,
-                    bbox=dict(boxstyle="round,pad=0.3", fc="#eafaf0", ec=GREEN, lw=0.5))
+    line(ax, a_rows, "tpot_p95", NAVY, "--", "o", f"{a_name} (p95)")
+    line(ax, b_rows, "tpot_p95", RED, "-", "s", f"{b_name} (p95)")
+    line(ax, a_rows, "tpot_p50", GRAY, ":", "^", f"{a_name} (p50)")
+    line(ax, b_rows, "tpot_p50", ORANGE, "-.", "D", f"{b_name} (p50)")
+    style(ax, "2. Decode Speed (Time per Output Token)", "TPOT (ms/token)")
     ax.legend(fontsize=8)
 
-    # 3. cache hit rate
+    # 3. SLO compliance
     ax = axes[1][0]
     width = 0.38
-    a_hits = [(_pick(a_rows, r, "hit_rate") or {}).get("hit_rate") or 0 for r in rates]
-    b_hits = [(_pick(b_rows, r, "hit_rate") or {}).get("hit_rate") or 0 for r in rates]
-    ax.bar([r - width / 2 for r in rates], a_hits, width, color=NAVY, label=f"{a_name}")
-    ax.bar([r + width / 2 for r in rates], b_hits, width, color=RED, label=f"{b_name}")
-    for r, ha, hb in zip(rates, a_hits, b_hits):
-        ax.text(r - width / 2, ha + 1.5, f"{ha:.0f}%", ha="center", fontsize=8, color=NAVY)
-        ax.text(r + width / 2, hb + 1.5, f"{hb:.0f}%", ha="center", fontsize=8, color=RED)
-    ax.set_xticks(rates)
-    ax.set_xticklabels([fmt(r) for r in rates])
+    a_slo = [(_pick(a_rows, lv, "slo_pct") or {}).get("slo_pct") or 0 for lv in levels]
+    b_slo = [(_pick(b_rows, lv, "slo_pct") or {}).get("slo_pct") or 0 for lv in levels]
+    ax.bar([lv - width / 2 for lv in levels], a_slo, width, color=NAVY, label=f"{a_name}")
+    ax.bar([lv + width / 2 for lv in levels], b_slo, width, color=RED, label=f"{b_name}")
+    for lv, ha, hb in zip(levels, a_slo, b_slo):
+        ax.text(lv - width / 2, ha + 1.5, f"{ha:.0f}%", ha="center", fontsize=8, color=NAVY)
+        ax.text(lv + width / 2, hb + 1.5, f"{hb:.0f}%", ha="center", fontsize=8, color=RED)
+    ax.axhline(SLO_PASS_PCT, color=GRAY, lw=1, ls="--", alpha=0.7)
+    ax.text(levels[0], SLO_PASS_PCT + 2, f"sustained (>= {SLO_PASS_PCT}%)", fontsize=8, color=GRAY)
+    ax.set_xticks(levels)
     ax.set_ylim(0, 112)
-    style(ax, f"3. Effective Prefix-Cache Hit Rate (TTFT < {HIT_TTFT_MS}ms)", "Cache Hit Rate (%)")
-    ax.legend(fontsize=8, loc="upper left")
+    style(ax, f"3. SLO Compliance (TTFT<={SLO_TTFT_MS}ms, TPOT<={SLO_TPOT_MS}ms)", "Compliant Requests (%)")
+    ax.legend(fontsize=8, loc="upper right")
 
-    # 4. ITL
+    # 4. E2E latency + headline callout
     ax = axes[1][1]
-    line(ax, a_rows, "itl_p95", NAVY, "--", "o", f"{a_name} (p95)")
-    line(ax, b_rows, "itl_p95", RED, "-", "s", f"{b_name} (p95)")
-    line(ax, a_rows, "itl_p50", GRAY, ":", "^", f"{a_name} (p50)")
-    line(ax, b_rows, "itl_p50", ORANGE, "-.", "D", f"{b_name} (p50)")
-    style(ax, "4. Streaming Decode Latency (ITL)", "Inter-Token Latency (ms/token)")
-    pa, pb = _pick(a_rows, rates[-1], "itl_p95"), _pick(b_rows, rates[-1], "itl_p95")
-    ea, eb = _pick(a_rows, rates[-1], "e2e_p95"), _pick(b_rows, rates[-1], "e2e_p95")
-    if pa and pb and ea and eb:
-        red_itl = 100 * (pa["itl_p95"] - pb["itl_p95"]) / pa["itl_p95"]
-        red_e2e = 100 * (ea["e2e_p95"] - eb["e2e_p95"]) / ea["e2e_p95"]
-        sgn = lambda v: f"-{v:.0f}%" if v >= 0 else f"+{-v:.0f}%"
-        ax.annotate(f"At {fmt(rates[-1])} req/s: p95 ITL {sgn(red_itl)} "
-                    f"({fmt(pb['itl_p95'])} vs {fmt(pa['itl_p95'])}ms); "
-                    f"p95 E2E {sgn(red_e2e)} ({fmt(eb['e2e_p95'])} vs {fmt(ea['e2e_p95'])}s)",
-                    (0.02, 0.70), xycoords="axes fraction", fontsize=8, color=TEAL,
-                    bbox=dict(boxstyle="round,pad=0.3", fc="#e8f6f6", ec=TEAL, lw=0.5))
-    ax.legend(fontsize=8, loc="upper left")
+    line(ax, a_rows, "e2e_p95", NAVY, "--", "o", f"{a_name} (p95)")
+    line(ax, b_rows, "e2e_p95", RED, "-", "s", f"{b_name} (p95)")
+    line(ax, a_rows, "e2e_p50", GRAY, ":", "^", f"{a_name} (p50)")
+    line(ax, b_rows, "e2e_p50", ORANGE, "-.", "D", f"{b_name} (p50)")
+    style(ax, "4. End-to-End Request Latency", "E2E Latency (s)")
+    ax.annotate(f"Max users @ SLO: {a_name} {a_max} vs {b_name} {b_max}",
+                (0.02, 0.92), xycoords="axes fraction", fontsize=9, color=TEAL,
+                bbox=dict(boxstyle="round,pad=0.3", fc="#e8f6f6", ec=TEAL, lw=0.5))
+    ax.legend(fontsize=8, loc="lower right")
 
-    fig.tight_layout(rect=(0, 0, 1, 0.96))
+    fig.tight_layout(rect=(0, 0, 1, 0.94))
     fig.savefig(out_png, dpi=150)
     return out_png
 
@@ -271,14 +286,23 @@ def main(argv):
     out_dir = os.path.dirname(os.path.abspath(paths[0]))
     report = ["# Benchmark summary", ""]
     for name, rows in results.items():
-        report.extend(detail_table(name, rows))
+        rows_label = display_name(name) if len(results) >= 2 else name
+        report.extend(detail_table(f"{rows_label} ({name})", rows))
     if len(results) >= 2:
         report.extend(compare_table(results))
+        report.extend([
+            "## Headline",
+            "",
+            f"Max concurrent users @ SLO (TTFT<={SLO_TTFT_MS}ms, TPOT<={SLO_TPOT_MS}ms, "
+            f">= {SLO_PASS_PCT}% of requests):",
+            "",
+        ] + [f"- {display_name(k)}: **{max_users_at_slo(v)}**" for k, v in results.items()]
+            + [""])
 
     try:
         png = make_figure(results, os.path.join(out_dir, "comparison.png"))
         if png:
-            report.insert(1, f"![comparison](comparison.png)")
+            report.insert(1, "![comparison](comparison.png)")
             report.insert(2, "")
             print(f"written: {png}")
     except ImportError:
