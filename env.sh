@@ -34,7 +34,9 @@ RH_REGISTRY_USER="${RH_REGISTRY_USER:-}"
 RH_REGISTRY_PASSWORD="${RH_REGISTRY_PASSWORD:-}"
 
 # --- secrets -------------------------------------------------------------------
-PULL_SECRET_PATH="${PULL_SECRET_PATH:-$HOME/Downloads/pull-secret.txt}"
+# Repo-local copy is what the steps read (macOS TCC blocks this agent from
+# ~/Downloads). Keep it in sync with your master copy; gitignored either way.
+PULL_SECRET_PATH="${PULL_SECRET_PATH:-$PWD/pull-secret.txt}"
 PULL_SECRET_NAME="${PULL_SECRET_NAME:-rhai-pull-secret}"
 
 # --- namespaces -----------------------------------------------------------------
