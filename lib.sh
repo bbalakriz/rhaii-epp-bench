@@ -39,6 +39,8 @@ run_sh() {
 # build the YAML args block for the llmisvc template.
 load_config() {
   set -a
+  # Resolve repo root from this file's location unless the caller set it.
+  REPO_ROOT="${REPO_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
   # shellcheck source=env.sh
   source "$REPO_ROOT/env.sh"
   require_file "$REPO_ROOT/config/gpu/${GPU_PROFILE}.env"
@@ -105,16 +107,14 @@ render() {
 # Optional 5th arg targets a specific container (e.g. the bench pod's results
 # sidecar, which shares the emptyDir where main wrote the artifacts).
 copy_from_pod() {
-  local ns="$1" pod="$2" remote="$3" local_path="$4" container="${5:-}" size chunks i chunk=4
-  local cflag=()
+  local ns="$1" pod="$2" remote="$3" local_path="$4" container="${5:-}"
+  local cflag=() remote_size local_size
   [[ -n "$container" ]] && cflag=(-c "$container")
-  size=$(kubectl exec -n "$ns" "${cflag[@]}" "$pod" -- wc -c "$remote" | awk '{print $1}')
-  : > "$local_path"
-  chunks=$(( (size + chunk * 1024 * 1024 - 1) / (chunk * 1024 * 1024) ))
-  echo "copying $remote (${size} bytes) in ${chunks} chunk(s)"
-  for ((i = 0; i < chunks; i++)); do
-    kubectl exec -n "$ns" "${cflag[@]}" "$pod" -- dd if="$remote" bs=4M skip="$i" count=1 2>/dev/null >> "$local_path" || return 1
-  done
+  remote_size=$(kubectl exec -n "$ns" "${cflag[@]}" "$pod" -- wc -c "$remote" 2>/dev/null | awk '{print $1}')
+  kubectl exec -n "$ns" "${cflag[@]}" "$pod" -- cat "$remote" > "$local_path" || return 1
+  local_size=$(wc -c < "$local_path" | tr -d ' ')
+  echo "copied $remote -> $local_path (remote ${remote_size}B, local ${local_size}B)"
+  [[ -n "$remote_size" && "$local_size" = "$remote_size" ]] || { echo "SIZE MISMATCH — copy failed"; return 1; }
 }
 
 # wait_pod_done <ns> <pod> [timeout_s] — poll until the bench pod finishes.
