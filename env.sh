@@ -6,7 +6,7 @@
 # --- cluster -----------------------------------------------------------------
 # The active benchmark cluster. Clusters are disposable; bump this when a new
 # one is created (10-cluster.sh) and tear the old one down (90-teardown.sh).
-CLUSTER_NAME="${CLUSTER_NAME:-rhaii-l40s-b2}"
+CLUSTER_NAME="${CLUSTER_NAME:-rhaii-gptoss}"
 CLUSTER_REGION="${CLUSTER_REGION:-us-east-1}"   # us-west-2 also viable for GPU capacity
 K8S_VERSION="${K8S_VERSION:-1.33}"              # RHAII 3.5 requires Kubernetes 1.33+
 
@@ -46,8 +46,8 @@ GATEWAY_NS_LABEL="${GATEWAY_NS_LABEL:-inference-gateway-access=true}"
 
 # --- active profiles -------------------------------------------------------------
 # GPU sizing -> config/gpu/<name>.env ; model -> config/model/<name>.env
-GPU_PROFILE="${GPU_PROFILE:-g6-xlarge}"
-MODEL_PROFILE="${MODEL_PROFILE:-qwen25-7b}"
+GPU_PROFILE="${GPU_PROFILE:-g6-xlarge}"        # L4 24GB spot — fits gpt-oss-20b MXFP4
+MODEL_PROFILE="${MODEL_PROFILE:-gpt-oss-20b}"
 
 # --- benchmark knobs (shared by plain + llmd runs for apples-to-apples) ----------
 GUIDELLM_VERSION="${GUIDELLM_VERSION:-0.8.1}"
@@ -55,17 +55,13 @@ GUIDELLM_VERSION="${GUIDELLM_VERSION:-0.8.1}"
 # --platform linux/amd64; public quay repo, no pull secret needed). Used by
 # steps/50-bench.sh via manifests/bench-pod.yaml.tmpl.
 GUIDELLM_IMAGE="${GUIDELLM_IMAGE:-quay.io/balki404/guidellm:0.8.1}"
-# Closed-loop load: N simulated users, each sending the next request as soon
-# as their previous one finishes (guidellm 'concurrent' profile). The client
-# story is "how many concurrent users", not "how many req/s".
-BENCH_USERS="${BENCH_USERS:-25,50,100,200,400}"
-BENCH_MAX_DURATION="${BENCH_MAX_DURATION:-180}"      # seconds per user level
-BENCH_PROMPT_TOKENS="${BENCH_PROMPT_TOKENS:-256}"
-BENCH_OUTPUT_TOKENS="${BENCH_OUTPUT_TOKENS:-128}"
-BENCH_BUCKET_WEIGHT="${BENCH_BUCKET_WEIGHT:-100}"
-BENCH_PREFIX_COUNT="${BENCH_PREFIX_COUNT:-25}"
-BENCH_PREFIX_TOKENS="${BENCH_PREFIX_TOKENS:-3072}"
-BENCH_SEED="${BENCH_SEED:-42}"
+# Closed-loop load profile for the summarization use case (verbatim guidellm
+# JSON; override per-invocation if needed, e.g. BENCH_PROFILE_JSON='...' ).
+BENCH_PROFILE_JSON="${BENCH_PROFILE_JSON:-{\"kind\":\"constant\",\"rate\":[0.5,1.0,2.0,3.0,4.0,6.0,8.0],\"max_concurrency\":128,\"rampup_duration\":10}}"
+BENCH_MAX_DURATION="${BENCH_MAX_DURATION:-180}"      # seconds per rate level
+# Variable-length summarization docs: ~1536-token prompts (256..4096), ~192-token answers
+BENCH_DATA_JSON="${BENCH_DATA_JSON:-{\"kind\":\"synthetic_text\",\"prompt_tokens\":1536,\"prompt_tokens_min\":256,\"prompt_tokens_max\":4096,\"prompt_tokens_stdev\":1024,\"output_tokens\":192,\"output_tokens_min\":64,\"output_tokens_max\":512,\"output_tokens_stdev\":128}}"
+BENCH_SEED="${BENCH_SEED:-kind=static,value=42}"
 
 # --- serving -----------------------------------------------------------------------
 VLLM_PORT="${VLLM_PORT:-8000}"

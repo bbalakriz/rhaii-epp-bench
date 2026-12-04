@@ -29,11 +29,10 @@ step_header "benchmark: backend=$BACKEND model=$MODEL_ID gpu=$GPU_PROFILE -> ben
 TARGET_plain="https://${MODEL_ID}-plain-roundrobin.${NS_WORKLOAD}.svc.cluster.local:${VLLM_PORT}"
 TARGET_llmd="https://inference-gateway-istio.${NS_APPS}.svc.cluster.local/${NS_WORKLOAD}/${MODEL_ID}"
 
-PROFILE_JSON="$(printf '{"kind":"concurrent","streams":[%s]}' "$BENCH_USERS")"
+PROFILE_JSON="${BENCH_PROFILE_JSON:?set BENCH_PROFILE_JSON in env.sh}"
 CONSTRAINT="kind=max_duration,seconds=${BENCH_MAX_DURATION}"
-DATA_JSON="$(printf '{"kind":"synthetic_text","prompt_tokens":%s,"output_tokens":%s,"prefix_buckets":[{"bucket_weight":%s,"prefix_count":%s,"prefix_tokens":%s}]}' \
-  "$BENCH_PROMPT_TOKENS" "$BENCH_OUTPUT_TOKENS" "$BENCH_BUCKET_WEIGHT" "$BENCH_PREFIX_COUNT" "$BENCH_PREFIX_TOKENS")"
-SEED="kind=static,value=${BENCH_SEED}"
+DATA_JSON="${BENCH_DATA_JSON:?set BENCH_DATA_JSON in env.sh}"
+SEED="${BENCH_SEED:?set BENCH_SEED in env.sh}"
 
 # optional pull secret for a private GUIDELLM_IMAGE registry (public quay repo: unset)
 if [[ -n "${BENCH_PULL_SECRET:-}" ]]; then

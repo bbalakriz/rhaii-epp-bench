@@ -29,17 +29,17 @@ shape for whatever model/GPU you picked.
     brew install eksctl kubernetes-cli helm jq gettext python3   # macOS
     aws sts get-caller-identity                                  # AWS creds work
     helm registry login registry.redhat.io                       # chart pull (or export RH_REGISTRY_USER/_PASSWORD)
-    ls ~/Downloads/pull-secret.txt                               # Red Hat pull secret (PULL_SECRET_PATH default)
+    ls pull-secret.txt                                            # Red Hat pull secret in the repo root (PULL_SECRET_PATH default; gitignored)
 
-## Run it: fresh L40S cluster, end to end
+## Run it: fresh cluster, end to end
 
-    export CLUSTER_NAME=rhaii-l40s \
-           GPU_PROFILE=g6e-xlarge \
-           MODEL_PROFILE=qwen38-27b-fp8
+    export CLUSTER_NAME=rhaii-gptoss \
+           GPU_PROFILE=g6-xlarge \
+           MODEL_PROFILE=gpt-oss-20b
 
-(`g6e-xlarge` = 1x L40S 48GB per node; see `config/gpu/` and `config/model/`
-for available profiles. The validated pairing is qwen25-7b + g6-xlarge —
-qwen38-27b-fp8 + g6e-xlarge)
+(`g6-xlarge` = 1x L4 24GB per node — fits gpt-oss-20b MXFP4 with KV room;
+see `config/gpu/` and `config/model/` for available profiles. Validated
+pairings: qwen25-7b + g6-xlarge (run1), qwen38-27b-fp8 + g6e-xlarge)
 
 Optional preview — every step prints exactly what it would run, nothing
 touches AWS or any cluster:
@@ -129,8 +129,7 @@ documented combination, not code.
   surge pod needs a free GPU slot, and the controller resets the deployment to
   RollingUpdate): `kubectl scale deployment <MODEL_ID>-kserve --replicas=0` then
   `--replicas=$MODEL_REPLICAS` — old pods leave, new pods schedule.
-- Engine-init OOM or sizing errors on big/hybrid models: the
-  `config/model/qwen38-27b-fp8.env` profile is the worked example — model args
+- Engine-init OOM or sizing errors on big/hybrid models: model args
   override gpu-profile args (lib.sh appends them last), `--hf-overrides` JSON
   needs backslash-escaped quotes (the KServe wrapper eval's the args), and
   hybrid (gated-delta-net) models need `--max-num-seqs` under the available
