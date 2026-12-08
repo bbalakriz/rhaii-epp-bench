@@ -50,7 +50,10 @@ def load_rows(path):
         m = b.get("metrics") or {}
         strategy = (b.get("config") or {}).get("strategy") or {}
         # concurrent profile -> strategy.streams (users); rate profiles -> rate
-        load = strategy.get("streams") or strategy.get("rate")
+        load = strategy.get("streams")
+        is_rate = load is None
+        if is_rate:
+            load = strategy.get("rate")
 
         def stat(family, scope="successful", key="mean"):
             fam = m.get(family) or {}
@@ -76,6 +79,7 @@ def load_rows(path):
         totals = m.get("request_totals") or {}
         rows.append({
             "load": load,
+            "is_rate": is_rate,
             "rps": stat("requests_per_second"),
             "out_tps": stat("output_tokens_per_second"),
             "ttft_mean": stat("time_to_first_token_ms"),
@@ -110,13 +114,19 @@ def max_users_at_slo(rows):
     return max(ok) if ok else 0
 
 
+def load_unit(rows):
+    """'rps' for constant-rate profiles, 'users' for closed-loop."""
+    return "rps" if any(r.get("is_rate") for r in rows) else "users"
+
+
 def detail_table(label, rows):
+    unit = load_unit(rows)
     lines = [f"### {label}", "",
-             f"| users | req/s | out tok/s | TTFT p50/p95 (ms) | TPOT p50/p95 (ms) | E2E p95 (s) | SLO ok % (TTFT<={SLO_TTFT_MS}ms, TPOT<={SLO_TPOT_MS}ms) | ok / incomplete |",
+             f"| {unit} | req/s | out tok/s | TTFT p50/p95 (ms) | TPOT p50/p95 (ms) | E2E p95 (s) | SLO ok % (TTFT<={SLO_TTFT_MS}ms, TPOT<={SLO_TPOT_MS}ms) | ok / incomplete |",
              "|---|---|---|---|---|---|---|---|"]
     for r in rows:
         lines.append(
-            f"| {fmt(r['load'], 0)} | {fmt(r['rps'], 2)} | {fmt(r['out_tps'], 1)} "
+            f"| {fmt(r['load'], 1 if unit == 'rps' else 0)} | {fmt(r['rps'], 2)} | {fmt(r['out_tps'], 1)} "
             f"| {fmt(r['ttft_p50'], 0)} / {fmt(r['ttft_p95'], 0)} "
             f"| {fmt(r['tpot_p50'], 1)} / {fmt(r['tpot_p95'], 1)} "
             f"| {fmt(r['e2e_p95'])} "
@@ -126,8 +136,10 @@ def detail_table(label, rows):
 
 
 def compare_table(results):
-    lines = ["### TTFT p50 / p95 (ms) by user level", "",
-             "| users | " + " | ".join(results.keys()) + " |",
+    unit = load_unit(next(iter(results.values())))
+    level_word = "rate level" if unit == "rps" else "user level"
+    lines = [f"### TTFT p50 / p95 (ms) by {level_word}", "",
+             f"| {unit} | " + " | ".join(results.keys()) + " |",
              "|---|" + "---|" * len(results)]
     levels = sorted({r["load"] for rows in results.values() for r in rows if r["load"] is not None})
     for level in levels:
@@ -135,7 +147,8 @@ def compare_table(results):
         for rows in results.values():
             match = next((r for r in rows if r["load"] == level), None)
             cells.append(f"{fmt(match['ttft_p50'], 0)} / {fmt(match['ttft_p95'], 0)}" if match else "-")
-        lines.append(f"| {fmt(level, 0)} | " + " | ".join(cells) + " |")
+        unit = load_unit(next(iter(results.values())))
+        lines.append(f"| {fmt(level, 1 if unit == 'rps' else 0)} | " + " | ".join(cells) + " |")
     return lines + [""]
 
 
@@ -184,17 +197,20 @@ def make_figure(results, out_png):
     prompt_tokens = (first_row or {}).get("prompt_tokens") or 0
     a_max = max_users_at_slo(a_rows)
     b_max = max_users_at_slo(b_rows)
+    unit = load_unit(a_rows)
+    unit_label = "Target rps" if unit == "rps" else "Concurrent Users"
+    max_word = "max rps @ SLO" if unit == "rps" else "max users @ SLO"
 
     fig, axes = plt.subplots(2, 2, figsize=(16, 10))
     fig.suptitle("Benchmark Results: Plain Round-Robin vs llm-d EPP "
                  f"({fmt(prompt_tokens, 0)}-token prompts, 3x GPU EKS, internal gateway)\n"
                  f"SLO: TTFT<={SLO_TTFT_MS / 1000:g}s, TPOT<={SLO_TPOT_MS}ms — "
-                 f"max users @ SLO: {a_name} {a_max} vs {b_name} {b_max}",
+                 f"{max_word}: {a_name} {a_max} vs {b_name} {b_max}",
                  fontsize=13, fontweight="bold")
 
     def style(ax, title, ylabel):
         ax.set_title(title, fontsize=11)
-        ax.set_xlabel("Concurrent Users")
+        ax.set_xlabel(unit_label)
         ax.set_ylabel(ylabel)
         ax.set_xticks(levels)
         ax.grid(True, alpha=0.3)
@@ -290,10 +306,12 @@ def main(argv):
         report.extend(detail_table(f"{rows_label} ({name})", rows))
     if len(results) >= 2:
         report.extend(compare_table(results))
+        any_unit = load_unit(next(iter(results.values())))
+        max_word = "Max rps @ SLO" if any_unit == "rps" else "Max concurrent users @ SLO"
         report.extend([
             "## Headline",
             "",
-            f"Max concurrent users @ SLO (TTFT<={SLO_TTFT_MS}ms, TPOT<={SLO_TPOT_MS}ms, "
+            f"{max_word} (TTFT<={SLO_TTFT_MS}ms, TPOT<={SLO_TPOT_MS}ms, "
             f">= {SLO_PASS_PCT}% of requests):",
             "",
         ] + [f"- {display_name(k)}: **{max_users_at_slo(v)}**" for k, v in results.items()]
