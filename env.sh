@@ -55,12 +55,16 @@ GUIDELLM_VERSION="${GUIDELLM_VERSION:-0.8.1}"
 # --platform linux/amd64; public quay repo, no pull secret needed). Used by
 # steps/50-bench.sh via manifests/bench-pod.yaml.tmpl.
 GUIDELLM_IMAGE="${GUIDELLM_IMAGE:-quay.io/balki404/guidellm:0.8.1}"
-# Closed-loop load profile for the summarization use case (verbatim guidellm
-# JSON; override per-invocation if needed, e.g. BENCH_PROFILE_JSON='...' ).
-BENCH_PROFILE_JSON="${BENCH_PROFILE_JSON:-{\"kind\":\"constant\",\"rate\":[0.5,1.0,2.0,3.0,4.0,6.0,8.0],\"max_concurrency\":128,\"rampup_duration\":10}}"
+# Open loop, stepped constant-rate sweep for the summarization use case (verbatim
+# guidellm JSON; override per-invocation if needed, e.g. BENCH_PROFILE_JSON='...').
+# Defaults sit in single-quoted *_DEFAULT vars: inside ${VAR:-...} the first "}"
+# would end the expansion and leave a stray "}" on any override.
+BENCH_PROFILE_JSON_DEFAULT='{"kind":"constant","rate":[0.5,1.0,2.0,3.0,4.0,6.0,8.0],"max_concurrency":128,"rampup_duration":10}'
+BENCH_PROFILE_JSON="${BENCH_PROFILE_JSON:-$BENCH_PROFILE_JSON_DEFAULT}"
 BENCH_MAX_DURATION="${BENCH_MAX_DURATION:-180}"      # seconds per rate level
 # Variable-length summarization docs: ~1536-token prompts (256..4096), ~192-token answers
-BENCH_DATA_JSON="${BENCH_DATA_JSON:-{\"kind\":\"synthetic_text\",\"prompt_tokens\":1536,\"prompt_tokens_min\":256,\"prompt_tokens_max\":4096,\"prompt_tokens_stdev\":1024,\"output_tokens\":192,\"output_tokens_min\":64,\"output_tokens_max\":512,\"output_tokens_stdev\":128}}"
+BENCH_DATA_JSON_DEFAULT='{"kind":"synthetic_text","prompt_tokens":1536,"prompt_tokens_min":256,"prompt_tokens_max":4096,"prompt_tokens_stdev":1024,"output_tokens":192,"output_tokens_min":64,"output_tokens_max":512,"output_tokens_stdev":128}'
+BENCH_DATA_JSON="${BENCH_DATA_JSON:-$BENCH_DATA_JSON_DEFAULT}"
 BENCH_SEED="${BENCH_SEED:-kind=static,value=42}"
 
 # --- serving -----------------------------------------------------------------------
