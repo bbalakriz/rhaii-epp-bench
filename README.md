@@ -62,9 +62,22 @@ Then, in order:
 
 Results land in `benchmarks/<YYYYMMDD-HHMM>/` as
 `<backend>-<model>-<gpu>.{json,csv}` + `summary.md` + `comparison.png` — a
-4-panel figure (mean/p50 TTFT, p95/p99 tail TTFT, prefix-cache hit rate,
-inter-token latency) with improvement annotations. The ~16MB JSONs stay
-local (gitignored); the CSVs, summary.md and the figure are the git record.
+4-panel figure (TTFT p50/p95, TPOT p50/p95, strict SLO compliance, end to end
+p50/p95). The ~16MB JSONs stay local (gitignored); the CSVs, summary.md and
+the figure are the git record.
+
+Client deck charts (the same data and chart code the client deck uses):
+
+    python3 scripts/compare.py benchmarks/<run-id> --charts           # + charts/metrics.json, full_results.md, *.png
+    python3 scripts/compare.py benchmarks/<run-id> --charts --pptx    # + charts/charts.pptx (native, editable charts)
+    python3 scripts/compare.py benchmarks/<run-id> --charts-only      # charts only; keep summary.md/comparison.png
+
+`--charts` writes p95 TTFT (1 s / 3 s thresholds), median vs p95 TTFT, strict SLO
+attainment, six side by side bar charts, the p50 to p99 grid, the load profile
+staircase and (for variable length prompts) the input length histogram. PNGs need
+matplotlib (in the guidellm image); `--pptx` needs `pip install python-pptx`.
+Shares such as "TTFT > 3 s" use the same request population as guidellm's own
+statistics (warm up excluded), so every number matches the per-step tables.
 
 Variants:
 

@@ -39,8 +39,8 @@ run_sh() {
 # build the YAML args block for the llmisvc template.
 load_config() {
   set -a
-  # Resolve repo root from this file's location unless the caller set it.
-  REPO_ROOT="${REPO_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+  # Resolve repo root from lib.sh's own location (lib.sh sits at the repo root).
+  REPO_ROOT="${REPO_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
   # shellcheck source=env.sh
   source "$REPO_ROOT/env.sh"
   require_file "$REPO_ROOT/config/gpu/${GPU_PROFILE}.env"

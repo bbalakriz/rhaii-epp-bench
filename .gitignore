@@ -10,3 +10,7 @@ benchmarks/**/*.json
 
 # never commit pull secrets
 *pull-secret*
+
+*.png
+*.pptx
+
